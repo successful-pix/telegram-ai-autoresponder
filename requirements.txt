@@ -5,3 +5,4 @@ aiosqlite==0.20.0
 deepgram-sdk>=3.7.0,<4
 edge-tts>=7.0.0
 imageio-ffmpeg>=0.5.0
+langdetect==1.0.9
