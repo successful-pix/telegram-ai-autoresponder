@@ -22,8 +22,8 @@ OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 
 # Deepgram (optional)
 DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
-DEEPGRAM_MODEL: str = os.getenv("DEEPGRAM_MODEL", "nova-2")
-DEEPGRAM_LANGUAGE: str = os.getenv("DEEPGRAM_LANGUAGE", "ru")
+DEEPGRAM_MODEL: str = os.getenv("DEEPGRAM_MODEL", "nova-3")
+DEEPGRAM_LANGUAGE: str = os.getenv("DEEPGRAM_LANGUAGE", "multi")
 VOICE_ENABLED: bool = bool(DEEPGRAM_API_KEY)
 
 
