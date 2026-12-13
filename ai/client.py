@@ -1,35 +1,25 @@
 """
-Async wrapper around the Groq SDK.
+Async wrapper around the OpenRouter API.
 """
+from openai import AsyncOpenAI
+from config import OPENROUTER_API_KEY, OPENROUTER_MODEL
 
-from groq import AsyncGroq
-from config import GROQ_API_KEY, GROQ_MODEL
+_client = AsyncOpenAI(
+    api_key=OPENROUTER_API_KEY,
+    base_url="https://openrouter.ai/api/v1",
+)
 
-_groq = AsyncGroq(api_key=GROQ_API_KEY)
-
-
-async def generate_reply(
-    system_prompt: str,
-    history: list[dict],
-    user_message_wrapped: str,
-) -> str:
-    """
-    Send a request to Groq and return the assistant's reply text.
-
-    Parameters
-    ----------
-    system_prompt        : built system prompt (base + anchor)
-    history              : last N messages as [{"role": ..., "content": ...}]
-    user_message_wrapped : XML-tagged user input
-    """
+async def generate_reply(system_prompt, history, user_message_wrapped):
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(history)
     messages.append({"role": "user", "content": user_message_wrapped})
 
-    response = await _groq.chat.completions.create(
-        model=GROQ_MODEL,
+    response = await _client.chat.completions.create(
+        model=OPENROUTER_MODEL,
         messages=messages,
         temperature=0.7,
         max_tokens=512,
     )
-    return response.choices[0].message.content.strip()
+
+    content = response.choices[0].message.content
+    return (content or "").strip()
