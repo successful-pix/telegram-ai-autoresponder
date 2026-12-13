@@ -16,34 +16,32 @@ API_ID: int = int(_require("TELEGRAM_API_ID"))
 API_HASH: str = _require("TELEGRAM_API_HASH")
 PHONE: str = _require("TELEGRAM_PHONE")
 
-# Groq
-GROQ_API_KEY: str = _require("GROQ_API_KEY")
-GROQ_MODEL: str = "llama-3.1-8b-instant"
+# OpenRouter
+OPENROUTER_API_KEY: str = _require("OPENROUTER_API_KEY")
+OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "openrouter/free")
 
-# Deepgram (optional — enables voice-message transcription).
-# If DEEPGRAM_API_KEY is unset, voice messages are simply ignored.
+# Deepgram (optional)
 DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
 DEEPGRAM_MODEL: str = os.getenv("DEEPGRAM_MODEL", "nova-2")
 DEEPGRAM_LANGUAGE: str = os.getenv("DEEPGRAM_LANGUAGE", "ru")
 VOICE_ENABLED: bool = bool(DEEPGRAM_API_KEY)
 
-# Voice replies — when an incoming message is a voice note, answer with a
-# synthesised voice note too. Uses edge-tts (free) → Ogg/Opus via bundled ffmpeg.
-# Deepgram TTS is NOT used here: it does not support Russian.
-def _flag(name: str, default: str = "true") -> bool:
+
+def _flag(name: str, default: str = "false") -> bool:
     return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
 
 
-VOICE_REPLY_ENABLED: bool = _flag("VOICE_REPLY_ENABLED", "true")
-TTS_VOICE: str = os.getenv("TTS_VOICE", "ru-RU-DmitryNeural")
+# Voice replies
+VOICE_REPLY_ENABLED: bool = _flag("VOICE_REPLY_ENABLED", "false")
+TTS_VOICE: str = os.getenv("TTS_VOICE", "en-US-AriaNeural")
 
 # Dialogue limits
 CONTEXT_WINDOW: int = int(os.getenv("CONTEXT_WINDOW", "6"))
 MAX_MESSAGES_PER_SESSION: int = int(os.getenv("MAX_MESSAGES_PER_SESSION", "6"))
 
-# Paths (inside /app/data so the Docker volume covers them)
+# Paths
 DATA_DIR: str = os.path.join(os.path.dirname(__file__), "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
 DB_PATH: str = os.path.join(DATA_DIR, "history.db")
-SESSION_PATH: str = os.path.join(DATA_DIR, "ownbot")  # Pyrogram appends .session
+SESSION_PATH: str = os.path.join(DATA_DIR, "ownbot")
