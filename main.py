@@ -16,6 +16,7 @@ from pyrogram.errors import FloodWait
 import config
 from db.manager import init_db
 from handlers import message_handler
+import supabase_sync
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,7 +65,15 @@ async def main() -> None:
     try:
         async with app:
             log.info("Userbot is online. Listening for private messages.")
-            await asyncio.Event().wait()
+            heartbeat = asyncio.create_task(supabase_sync.heartbeat_loop())
+            commands = asyncio.create_task(supabase_sync.command_loop())
+            try:
+                await asyncio.Event().wait()
+            finally:
+                heartbeat.cancel()
+                commands.cancel()
+                await asyncio.gather(heartbeat, commands, return_exceptions=True)
+                await supabase_sync.update_status("offline")
     except FloodWait as exc:
         log.error(
             "Telegram rate-limited authentication. Wait %s seconds before "
