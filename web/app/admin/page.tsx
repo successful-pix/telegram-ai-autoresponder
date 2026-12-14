@@ -112,10 +112,10 @@ export default async function Admin() {
 
           <article className="card" id="settings" style={{ marginTop: 16 }}>
             <h3>AI settings</h3>
-            <p className="small">The Railway worker uses the Ollama model configured by its OLLAMA_MODEL variable.</p>
+            <p className="small">The Railway worker uses OpenRouter. Its model is selected by the Railway OPENROUTER_MODEL variable (currently defaulting to openrouter/free).</p>
             <div className="field">
-              <label>Active local model</label>
-              <input value="qwen2.5:0.5b (Ollama)" readOnly />
+              <label>Active AI provider</label>
+              <input value="OpenRouter (openrouter/free default)" readOnly />
             </div>
             <form action={saveSettings}>
               <div className="field">
