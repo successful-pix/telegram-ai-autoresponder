@@ -1,13 +1,14 @@
 """
-Async wrapper around the OpenRouter API using the OpenAI-compatible SDK.
+Async client for a local Ollama model using its OpenAI-compatible API.
+No OpenRouter account or API key is required.
 """
 
 from openai import AsyncOpenAI
-from config import OPENROUTER_API_KEY, OPENROUTER_MODEL
+from config import OLLAMA_BASE_URL, OLLAMA_MODEL
 
 _client = AsyncOpenAI(
-    api_key=OPENROUTER_API_KEY,
-    base_url="https://openrouter.ai/api/v1",
+    api_key="ollama",
+    base_url=OLLAMA_BASE_URL,
 )
 
 
@@ -17,19 +18,17 @@ async def generate_reply(
     user_message_wrapped: str,
     model: str | None = None,
 ) -> str:
-    """
-    Send a request to OpenRouter and return the assistant's reply.
-    """
+    """Generate a reply using the local Ollama model."""
 
     messages = [{"role": "system", "content": system_prompt}]
     messages.extend(history)
     messages.append({"role": "user", "content": user_message_wrapped})
 
     response = await _client.chat.completions.create(
-        model=model or OPENROUTER_MODEL,
+        model=model or OLLAMA_MODEL,
         messages=messages,
-        temperature=0.7,
-        max_tokens=512,
+        temperature=0.3,
+        max_tokens=256,
     )
 
     content = response.choices[0].message.content
