@@ -1,7 +1,7 @@
 """
 Supabase bridge for the Telegram worker.
 
-Uses Supabase's PostgREST API with the service-role key stored only in Railway.
+Uses the Supabase PostgREST API with the service-role key stored only in Railway.
 Never log credentials or message contents.
 """
 
@@ -18,10 +18,13 @@ log = logging.getLogger(__name__)
 
 BASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-ENABLED = True
+
+# Fail closed: the worker cannot send automatic replies until it has loaded
+# the owner's current setting from Supabase.
+ENABLED = False
 _SETTINGS_CACHE = {
-    "enabled": True,
-    "ai_model": os.getenv("OPENROUTER_MODEL", "openrouter/free"),
+    "enabled": False,
+    "ai_model": os.getenv("OLLAMA_MODEL", "qwen2.5:0.5b"),
     "system_prompt": "",
     "language_mode": "auto",
     "voice_enabled": False,
@@ -64,10 +67,14 @@ async def request(method: str, path: str, payload=None, prefer: str | None = Non
 
 
 async def refresh_settings() -> dict:
-    global _SETTINGS_CACHE
-    rows = await request("GET", "bot_settings?select=enabled,ai_model,system_prompt,language_mode,voice_enabled&order=id.asc&limit=1")
+    global _SETTINGS_CACHE, ENABLED
+    rows = await request(
+        "GET",
+        "bot_settings?select=enabled,ai_model,system_prompt,language_mode,voice_enabled&order=id.asc&limit=1",
+    )
     if rows:
         _SETTINGS_CACHE = {**_SETTINGS_CACHE, **rows[0]}
+        ENABLED = bool(_SETTINGS_CACHE.get("enabled", False))
     return dict(_SETTINGS_CACHE)
 
 
@@ -94,14 +101,15 @@ async def heartbeat_loop():
     while True:
         try:
             await refresh_settings()
-            await update_status("online", {"worker": "TelegramAssistant"})
+            state = "online" if await is_enabled() else "paused"
+            await update_status(state, {"worker": "TelegramAssistant"})
         except Exception:
             log.exception("Supabase heartbeat failed")
         await asyncio.sleep(30)
 
 
 async def command_loop():
-    global ENABLED, _LAST_COMMAND_ID
+    global ENABLED, _SETTINGS_CACHE, _LAST_COMMAND_ID
     if not configured():
         return
     while True:
@@ -123,9 +131,11 @@ async def command_loop():
                 command = item["command"]
                 if command == "pause":
                     ENABLED = False
+                    _SETTINGS_CACHE["enabled"] = False
                     result = "Worker paused."
                 elif command == "resume":
                     ENABLED = True
+                    _SETTINGS_CACHE["enabled"] = True
                     result = "Worker resumed."
                 elif command == "restart":
                     result = "Restart command received. Use Railway's restart action to restart the worker safely."
@@ -154,7 +164,7 @@ async def command_loop():
 
 async def is_enabled() -> bool:
     settings = await get_settings()
-    return bool(ENABLED and settings.get("enabled", True))
+    return bool(ENABLED and settings.get("enabled", False))
 
 
 async def sync_message(user_id: int, display_name: str, username: str | None, role: str, content: str):
