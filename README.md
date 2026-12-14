@@ -1,108 +1,61 @@
-# telegram-ai-autoresponder
+# Telegram AI Autoresponder
 
-A Telegram **userbot** that auto-replies to your private messages while you're away, powered by an LLM. It speaks in two different personas depending on *who* is writing:
+A Telegram userbot with conversation history, multilingual prompts, and ON/OFF controls through a Supabase-connected dashboard.
 
-- 👋 **Friends** (people in your Telegram contacts) get a casual, friendly tone.
-- 💼 **Strangers** (recruiters, business contacts) get a professional assistant that qualifies the request and promises a personal follow-up.
+## AI engine
 
-Built as a pet project to automate handling incoming messages — with conversation memory, per-chat rate limiting, human-like typing delays, and Docker deployment.
+This project uses **Ollama running locally**. It does not require an OpenRouter API key or a paid AI API.
 
-## Features
+Default model: `qwen2.5:0.5b`
 
-- **Audience-aware replies** — picks a friendly or professional system prompt based on whether the sender is a saved contact.
-- **Voice-message support** — transcribes incoming voice notes via Deepgram (STT) and answers them like any text message (optional; enabled by setting `DEEPGRAM_API_KEY`).
-- **Voice replies** — when the incoming message is a voice note, the bot replies with a synthesised voice note too (edge-tts → Ogg/Opus). Free, no extra key, Russian-capable; falls back to text on any failure.
-- **Conversation context** — keeps a sliding window of recent messages per user (SQLite) so replies stay coherent.
-- **Per-session reply cap** — after N replies the bot signs off gracefully and pauses, so it never spams.
-- **Human-like behaviour** — shows a "typing…" action and adds a randomized delay before answering.
-- **Owner notifications** — forwards a summary of every auto-reply to your Saved Messages.
-- **Prompt-injection hardening** — incoming text is wrapped and an anchor instruction is appended to every system prompt.
-- **Dockerized** — `docker compose up` and it runs, persisting session + history to a volume.
+The computer running the Telegram worker must also be running Ollama. The default Ollama endpoint is `http://127.0.0.1:11434/v1`.
 
-## Tech stack
+## Requirements
 
-- **Python 3.11**
-- [Pyrogram](https://docs.pyrogram.org/) — Telegram MTProto client
-- [Groq](https://groq.com/) — LLM inference (`llama-3.1-8b-instant`)
-- [aiosqlite](https://aiosqlite.omnilib.dev/) — async SQLite for message history
-- Docker / docker-compose
+- Python 3.11+
+- Telegram API credentials from https://my.telegram.org/apps
+- Ollama installed locally
+- Supabase URL and service-role key for dashboard controls
 
-## Architecture
+## Configure
 
-```
-main.py                 # boots Pyrogram, inits DB, registers handlers
-config.py               # loads & validates env vars
-handlers/
-  message_handler.py    # core flow: filter → store → prompt → LLM → reply
-ai/
-  prompts.py            # friendly / professional system prompts + injection anchor
-  client.py             # Groq API wrapper
-  transcribe.py         # Deepgram wrapper for voice-note transcription (STT)
-  tts.py                # edge-tts → Ogg/Opus voice replies (TTS)
-db/
-  manager.py            # async SQLite: history, reply counts, pause state
-```
+Copy `.env.example` to `.env` and fill in your own Telegram and Supabase credentials. Never share the contents of `.env`.
 
-## Getting started
+Required settings:
+- `TELEGRAM_API_ID`
+- `TELEGRAM_API_HASH`
+- `TELEGRAM_PHONE`
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
 
-### 1. Prerequisites
+AI settings (defaults shown):
+- `OLLAMA_MODEL=qwen2.5:0.5b`
+- `OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`
 
-- A Telegram account + API credentials from <https://my.telegram.org/apps>
-- A Groq API key from <https://console.groq.com/keys>
+Optional voice transcription:
+- `DEEPGRAM_API_KEY` (leave empty to disable)
 
-### 2. Configure
+## Install and run locally
 
-```bash
-cp .env.example .env
-# then fill in your real credentials in .env
-```
+1. Install Ollama and download the model once:
+   `ollama pull qwen2.5:0.5b`
+2. Install Python dependencies:
+   `python -m pip install -r requirements.txt`
+3. Ensure Ollama is running:
+   `ollama serve`
+4. Start the Telegram worker only after the cloud worker has been stopped and the dashboard shows the bot is OFF:
+   `python main.py`
 
-| Variable | Description |
-|---|---|
-| `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` | From my.telegram.org |
-| `TELEGRAM_PHONE` | Your phone number (with country code) |
-| `GROQ_API_KEY` | Groq API key |
-| `DEEPGRAM_API_KEY` | Deepgram key — enables voice-note transcription (leave empty to disable) |
-| `DEEPGRAM_MODEL` | Deepgram model (default `nova-2`) |
-| `DEEPGRAM_LANGUAGE` | Language of incoming voice notes (default `ru`) |
-| `VOICE_REPLY_ENABLED` | Reply to voice notes with a voice note (default `true`) |
-| `TTS_VOICE` | edge-tts voice for replies (default `ru-RU-DmitryNeural`) |
-| `CONTEXT_WINDOW` | How many recent messages to send to the LLM (default 6) |
-| `MAX_MESSAGES_PER_SESSION` | Replies before the bot signs off (default 6) |
+Do not run the same Telegram account's worker in Railway and locally at the same time. Both workers may compete for the same Telegram session.
 
-### 3. Run
+## Dashboard ON/OFF
 
-**Locally:**
+The dashboard stores the enabled setting in Supabase. The worker checks that setting before processing messages and again before sending a delayed reply. Keep the bot OFF while testing.
 
-```bash
-python -m venv .venv
-# Windows: .venv\Scripts\Activate.ps1   |   Unix: source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
+## Important hosting note
 
-On first launch Pyrogram will ask you to log in (code sent to your Telegram).
+Ollama at `127.0.0.1` is local to the computer where it runs. A Railway container cannot use the Ollama service on your Windows computer through this address. To use this no-API-key setup, run the Telegram worker on the Windows computer with Ollama installed; keep the dashboard hosted separately.
 
-**With Docker:**
+## Security
 
-```bash
-docker compose up --build
-```
-
-## How it works
-
-1. An incoming private text message is filtered (must be private, not from you, not paused, under the session cap).
-2. The message is stored in SQLite.
-3. The bot decides the persona from the sender's contact status and builds the matching system prompt.
-4. Recent history is loaded and sent to Groq along with the new message.
-5. After a short human-like delay, the reply is sent and saved.
-6. A summary is forwarded to your Saved Messages.
-7. Once the per-session cap is hit, the bot sends a sign-off and pauses that chat for an hour.
-
-## Disclaimer
-
-This is a **userbot** — it logs in as your personal Telegram account, which is against Telegram's ToS for some use cases. Use responsibly and at your own risk. Built for learning and personal automation.
-
-## License
-
-MIT
+The Telegram session string and Supabase service-role key are secrets. Store them only in local environment variables or a protected hosting environment. Never commit them to GitHub.
