@@ -22,6 +22,7 @@ from pyrogram.types import Message
 from pyrogram.enums import ChatAction
 
 import config
+import supabase_sync
 
 from config import CONTEXT_WINDOW, MAX_MESSAGES_PER_SESSION
 
@@ -183,6 +184,7 @@ async def _send_reply(
     reply_text: str,
     as_voice: bool,
     language: str,
+    voice_enabled: bool = False,
 ) -> None:
 
     """
@@ -190,7 +192,7 @@ async def _send_reply(
     Falls back to text if voice generation fails.
     """
 
-    if as_voice and config.VOICE_REPLY_ENABLED:
+    if as_voice and (config.VOICE_REPLY_ENABLED or voice_enabled):
 
         voice = get_female_voice(language)
 
@@ -250,6 +252,12 @@ def register(app: Client):
 
         is_contact = getattr(user, "is_contact", False)
 
+        # Respect dashboard pause and local per-user pause.
+        if not await supabase_sync.is_enabled():
+            return
+
+        settings = await supabase_sync.get_settings()
+
         # Check whether the user is paused.
         if await is_paused(user_id):
 
@@ -287,6 +295,9 @@ def register(app: Client):
 
         # Save incoming message.
         await add_message(user_id, "user", text)
+        await supabase_sync.sync_message(
+            user_id, user.first_name or str(user_id), user.username, "user", text
+        )
 
         # Show typing or recording.
         action = (
@@ -299,6 +310,9 @@ def register(app: Client):
 
         # Build the appropriate contact/stranger prompt.
         system_prompt = build_system_prompt(is_contact)
+        dashboard_prompt = (settings.get("system_prompt") or "").strip()
+        if dashboard_prompt:
+            system_prompt += "\n\nAdditional dashboard instructions:\n" + dashboard_prompt
 
         # Tell the AI which language to use.
         system_prompt += (
@@ -328,6 +342,7 @@ def register(app: Client):
                 system_prompt,
                 history,
                 wrapped,
+                model=settings.get("ai_model"),
             )
 
         except Exception as exc:
@@ -356,6 +371,7 @@ def register(app: Client):
             reply_text,
             as_voice=is_voice,
             language=language,
+            voice_enabled=bool(settings.get("voice_enabled", False)),
         )
 
         # Save assistant response.
@@ -363,6 +379,9 @@ def register(app: Client):
             user_id,
             "assistant",
             reply_text,
+        )
+        await supabase_sync.sync_message(
+            user_id, user.first_name or str(user_id), user.username, "assistant", reply_text
         )
 
         # Update stranger reply counter.
