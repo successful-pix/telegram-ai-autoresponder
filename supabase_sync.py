@@ -284,6 +284,9 @@ async def count_synced_messages(user_id: int) -> int:
 
 
 async def record_notification(user_id: int, event_type: str, payload: dict):
+    contact = await get_contact_settings(user_id)
+    if not contact.get("notifications_enabled", True):
+        return
     await request(
         "POST",
         "notification_events",
