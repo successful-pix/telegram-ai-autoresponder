@@ -2,7 +2,7 @@ import Link from "next/link";
 import RealtimeRefresh from "./realtime-refresh";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { saveSettings, setBotEnabled, signOut } from "./actions";
+import { saveSettings, setBotEnabled, saveContactSettings, signOut } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +28,16 @@ export default async function Admin() {
     );
   }
 
-  const [{ data: settings }, { data: status }, { data: conversations, count }] = await Promise.all([
+  const [{ data: settings }, { data: status }, { data: conversations, count }, { data: contactSettings }, { data: notifications }, { data: summaries }] = await Promise.all([
     supabase.from("bot_settings").select("*").eq("id", 1).maybeSingle(),
     supabase.from("bot_status").select("*").eq("id", 1).maybeSingle(),
     supabase.from("conversations").select("id,telegram_user_id,display_name,username,last_message_at", { count: "exact" }).order("last_message_at", { ascending: false }).limit(12),
+    supabase.from("contact_settings").select("*"),
+    supabase.from("notification_events").select("*").order("created_at", { ascending: false }).limit(10),
+    supabase.from("conversation_summaries").select("telegram_user_id,summary,updated_at"),
   ]);
+  const settingsByUser = new Map((contactSettings ?? []).map((item) => [item.telegram_user_id, item]));
+  const summaryByUser = new Map((summaries ?? []).map((item) => [item.telegram_user_id, item]));
 
   const online = !!status?.last_seen_at && Date.now() - new Date(status.last_seen_at).getTime() < 120000;
   const enabled = !!settings?.enabled;
@@ -161,6 +166,61 @@ export default async function Admin() {
                 </tbody>
               </table>
             </div>
+          </article>
+
+          <article className="card" style={{ marginTop: 16 }}>
+            <h3>Contact intelligence & human takeover</h3>
+            <p className="small">Choose a personality for each Telegram contact. Turn on human takeover to stop automatic replies to that person until you turn it off.</p>
+            {(conversations ?? []).map((contact) => {
+              const profile = settingsByUser.get(contact.telegram_user_id);
+              const summary = summaryByUser.get(contact.telegram_user_id);
+              return (
+                <form action={saveContactSettings} key={contact.id} className="card" style={{ marginTop: 12, background: "rgba(255,255,255,.025)" }}>
+                  <input type="hidden" name="telegram_user_id" value={contact.telegram_user_id} />
+                  <input type="hidden" name="display_name" value={contact.display_name ?? contact.username ?? ""} />
+                  <div className="row">
+                    <strong>{contact.display_name || contact.username || "Telegram contact"}</strong>
+                    <span className="small">ID: {contact.telegram_user_id}</span>
+                  </div>
+                  <div className="field">
+                    <label>Reply personality</label>
+                    <select name="personality" defaultValue={profile?.personality ?? "default"}>
+                      <option value="default">Default (based on Telegram contact)</option>
+                      <option value="romantic">Romantic</option>
+                      <option value="warm">Warm and friendly</option>
+                      <option value="playful">Playful</option>
+                      <option value="professional">Professional</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Extra instructions for this contact</label>
+                    <textarea name="custom_instructions" defaultValue={profile?.custom_instructions ?? ""} placeholder="Optional contact-specific guidance" />
+                  </div>
+                  <label style={{ display: "flex", gap: 10, alignItems: "center", margin: "12px 0" }}>
+                    <input type="checkbox" name="human_takeover" defaultChecked={!!profile?.human_takeover} /> Human takeover (pause AI for this contact)
+                  </label>
+                  <label style={{ display: "flex", gap: 10, alignItems: "center", margin: "12px 0" }}>
+                    <input type="checkbox" name="notifications_enabled" defaultChecked={profile?.notifications_enabled !== false} /> Contact notifications enabled
+                  </label>
+                  {summary?.summary && <p className="small"><strong>Conversation memory:</strong> {summary.summary}</p>}
+                  <button className="btn secondary">Save contact settings</button>
+                </form>
+              );
+            })}
+            {(!conversations || conversations.length === 0) && <p className="small">Contact settings will appear after the worker receives messages.</p>}
+          </article>
+
+          <article className="card" style={{ marginTop: 16 }}>
+            <h3>Smart notifications</h3>
+            <p className="small">Recent reply and attention events recorded by the worker.</p>
+            {(notifications ?? []).map((event) => (
+              <div key={event.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
+                <strong>{String(event.event_type).replaceAll("_", " ")}</strong>
+                <div className="small">Telegram ID: {event.telegram_user_id} · {new Date(event.created_at).toLocaleString()}</div>
+                <div className="small">{event.payload?.emotion ? "Emotion: " + event.payload.emotion + " · " : ""}{event.payload?.message_preview ?? ""}</div>
+              </div>
+            ))}
+            {(!notifications || notifications.length === 0) && <p className="small">No notifications yet.</p>}
           </article>
         </section>
       </div>
