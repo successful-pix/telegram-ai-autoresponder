@@ -24,7 +24,6 @@ SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 ENABLED = False
 _SETTINGS_CACHE = {
     "enabled": False,
-    "ai_model": os.getenv("OLLAMA_MODEL", "qwen2.5:0.5b"),
     "system_prompt": "",
     "language_mode": "auto",
     "voice_enabled": False,
@@ -70,7 +69,7 @@ async def refresh_settings() -> dict:
     global _SETTINGS_CACHE, ENABLED
     rows = await request(
         "GET",
-        "bot_settings?select=enabled,ai_model,system_prompt,language_mode,voice_enabled&order=id.asc&limit=1",
+        "bot_settings?select=enabled,system_prompt,language_mode,voice_enabled&order=id.asc&limit=1",
     )
     if rows:
         _SETTINGS_CACHE = {**_SETTINGS_CACHE, **rows[0]}
