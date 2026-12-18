@@ -4,7 +4,7 @@ A cloud-hosted Telegram userbot with multilingual replies, conversation history,
 
 ## AI engine
 
-The worker uses the **OpenAI Responses API**. It does not run Ollama or any other local model server.
+The worker uses the **OpenAI Responses API**. No local AI server is installed or required.
 
 Default model: `gpt-6-luna`
 
@@ -75,7 +75,7 @@ Python 3.11+ is required. Install dependencies with:
 python -m pip install -r requirements.txt
 ```
 
-For local development, set the same environment variables in a private `.env` file. No Ollama installation or local model process is needed.
+For local development, set the same environment variables in a private `.env` file. No local model process is needed.
 
 ## Security
 
