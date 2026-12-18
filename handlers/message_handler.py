@@ -234,8 +234,8 @@ def register(app: Client):
             log.exception("OpenAI reply generation failed for user %d", user_id)
             return
 
-        # Human-like delay: 2 to 5 minutes.
-        await asyncio.sleep(random.uniform(120, 300))
+        # Short reply delay: 5 seconds.
+        await asyncio.sleep(5)
 
         # Check again so Pause Bot also cancels replies already waiting to send.
         if not await supabase_sync.is_enabled():
