@@ -31,6 +31,7 @@ async def generate_reply(
         instructions=system_prompt,
         input=input_messages,
         max_output_tokens=350,
+        reasoning={"effort": "none"},
         # Conversation history is already stored by this application.
         # Do not retain an additional copy as an OpenAI Response object.
         store=False,
