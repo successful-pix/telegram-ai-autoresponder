@@ -17,7 +17,7 @@ async def transcribe_voice(file_path: str) -> str:
     try:
         with open(file_path, "rb") as audio_file:
             result = await _client.audio.transcriptions.create(
-                model="gpt-transcribe",
+                model="gpt-4o-mini-transcribe",
                 file=audio_file,
             )
         transcript = (result.text or "").strip()
