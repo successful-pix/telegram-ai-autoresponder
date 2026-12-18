@@ -204,7 +204,9 @@ def register(app: Client):
             return
 
         language = detect_message_language(text)
-        log.info("Detected language for user %d: %s", user_id, language)
+        from ai.features import detect_emotion, emotion_instruction
+        emotion = detect_emotion(text)
+        log.info("Detected language=%s emotion=%s for user %d", language, emotion, user_id)
 
         await add_message(user_id, "user", text)
         await supabase_sync.sync_message(
@@ -225,6 +227,18 @@ def register(app: Client):
         dashboard_prompt = (settings.get("system_prompt") or "").strip()
         if dashboard_prompt:
             system_prompt += "\n\nAdditional dashboard instructions:\n" + dashboard_prompt
+
+        custom_instructions = (contact_settings.get("custom_instructions") or "").strip()
+        if custom_instructions:
+            system_prompt += "\n\nContact-specific instructions:\n" + custom_instructions
+
+        system_prompt += "\n\nEMOTIONAL CONTEXT:\n" + emotion_instruction(emotion)
+        memories = await supabase_sync.get_conversation_memory(user_id)
+        summary = await supabase_sync.get_conversation_summary(user_id)
+        if summary:
+            system_prompt += "\n\nPREVIOUS CONVERSATION SUMMARY (context only):\n" + summary
+        if memories:
+            system_prompt += "\n\nLONG-TERM MEMORIES (use only when relevant):\n- " + "\n- ".join(memories)
 
         if settings.get("language_mode") == "english":
             language_instruction = "Reply in natural English."
