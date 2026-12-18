@@ -210,13 +210,16 @@ def register(app: Client):
         if dashboard_prompt:
             system_prompt += "\n\nAdditional dashboard instructions:\n" + dashboard_prompt
 
-        system_prompt += (
-            "\n\nIMPORTANT LANGUAGE RULE:\n"
-            f"The incoming message is written in language code: {language}.\n"
-            "Reply naturally in the same language as the incoming message.\n"
-            "Do not switch to Russian or English unless the person uses it.\n"
-            "Keep your reply natural, friendly, and conversational."
-        )
+        if settings.get("language_mode") == "english":
+            language_instruction = "Reply in natural English."
+        else:
+            language_instruction = (
+                f"The incoming message is written in language code: {language}. "
+                "Reply naturally in the same language as the incoming message. "
+                "Do not switch languages unnecessarily."
+            )
+        system_prompt += "\n\nIMPORTANT LANGUAGE RULE:\n" + language_instruction
+        system_prompt += "\nKeep your reply natural, friendly, and conversational."
 
         history = await get_recent_messages(user_id, limit=CONTEXT_WINDOW)
         if history and history[-1]["role"] == "user":
@@ -225,11 +228,10 @@ def register(app: Client):
         wrapped = wrap_user_message(text)
 
         try:
-            # The deployed worker uses the local Ollama model configured in
-            # OLLAMA_MODEL. Do not pass the stale OpenRouter model from the UI.
+            # The OpenAI model is configured by OPENAI_MODEL in the cloud environment.
             reply_text = await generate_reply(system_prompt, history, wrapped)
         except Exception:
-            log.exception("AI reply generation failed for user %d", user_id)
+            log.exception("OpenAI reply generation failed for user %d", user_id)
             return
 
         # Human-like delay: 2 to 5 minutes.
