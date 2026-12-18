@@ -1,5 +1,5 @@
 pyrogram==2.0.106
-openai>=1.0.0
+openai>=2.0.0,<3.0.0
 python-dotenv==1.0.1
 aiosqlite==0.20.0
 deepgram-sdk>=3.7.0,<4
