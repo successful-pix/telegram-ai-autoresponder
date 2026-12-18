@@ -199,3 +199,98 @@ async def sync_message(user_id: int, display_name: str, username: str | None, ro
         {"conversation_id": conversation_id, "role": role, "content": content},
         "return=minimal",
     )
+
+
+# ---------------------------------------------------------------------------
+# Conversation intelligence: per-contact controls, long-term memory,
+# summaries, and dashboard notification events.
+# ---------------------------------------------------------------------------
+
+async def get_contact_settings(user_id: int) -> dict:
+    rows = await request(
+        "GET",
+        f"contact_settings?select=*&telegram_user_id=eq.{urllib.parse.quote(str(user_id), safe='')}&limit=1",
+    )
+    return rows[0] if rows else {
+        "personality": "default",
+        "custom_instructions": "",
+        "human_takeover": False,
+        "notifications_enabled": True,
+    }
+
+
+async def get_conversation_memory(user_id: int, limit: int = 12) -> list[str]:
+    rows = await request(
+        "GET",
+        f"conversation_memories?select=category,memory&telegram_user_id=eq.{urllib.parse.quote(str(user_id), safe='')}&order=updated_at.desc&limit={int(limit)}",
+    )
+    return [f"{row.get('category', 'general')}: {row.get('memory', '')}" for row in (rows or []) if row.get("memory")]
+
+
+async def save_conversation_memory(user_id: int, category: str, memory: str, confidence: float = 0.7):
+    memory = (memory or "").strip()[:500]
+    category = (category or "general").strip()[:60]
+    if not memory:
+        return
+    await request(
+        "POST",
+        "conversation_memories",
+        {
+            "telegram_user_id": str(user_id),
+            "category": category,
+            "memory": memory,
+            "confidence": max(0.0, min(1.0, float(confidence))),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        "resolution=merge-duplicates,return=minimal",
+    )
+
+
+async def get_conversation_summary(user_id: int) -> str:
+    rows = await request(
+        "GET",
+        f"conversation_summaries?select=summary&telegram_user_id=eq.{urllib.parse.quote(str(user_id), safe='')}&limit=1",
+    )
+    return rows[0].get("summary", "") if rows else ""
+
+
+async def save_conversation_summary(user_id: int, summary: str, message_count: int):
+    await request(
+        "POST",
+        "conversation_summaries",
+        {
+            "telegram_user_id": str(user_id),
+            "summary": (summary or "")[:5000],
+            "message_count": int(message_count),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        },
+        "resolution=merge-duplicates,return=minimal",
+    )
+
+
+async def count_synced_messages(user_id: int) -> int:
+    safe_id = urllib.parse.quote(str(user_id), safe="")
+    conversations = await request(
+        "GET",
+        f"conversations?select=id&telegram_user_id=eq.{safe_id}&limit=1",
+    )
+    if not conversations:
+        return 0
+    rows = await request(
+        "GET",
+        f"messages?select=id&conversation_id=eq.{conversations[0]['id']}",
+    )
+    return len(rows or [])
+
+
+async def record_notification(user_id: int, event_type: str, payload: dict):
+    await request(
+        "POST",
+        "notification_events",
+        {
+            "telegram_user_id": str(user_id),
+            "event_type": event_type[:80],
+            "payload": payload,
+        },
+        "return=minimal",
+    )
