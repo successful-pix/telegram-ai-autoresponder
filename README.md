@@ -1,61 +1,84 @@
 # Telegram AI Autoresponder
 
-A Telegram userbot with conversation history, multilingual prompts, and ON/OFF controls through a Supabase-connected dashboard.
+A cloud-hosted Telegram userbot with multilingual replies, conversation history, and ON/OFF controls through a Supabase-connected dashboard.
 
 ## AI engine
 
-This project uses **Ollama running locally**. It does not require an OpenRouter API key or a paid AI API.
+The worker uses the **OpenAI Responses API**. It does not run Ollama or any other local model server.
 
-Default model: `qwen2.5:0.5b`
+Default model: `gpt-6-luna`
 
-The computer running the Telegram worker must also be running Ollama. The default Ollama endpoint is `http://127.0.0.1:11434/v1`.
+You can override the model by setting `OPENAI_MODEL` in Railway.
 
-## Requirements
+## Architecture
 
-- Python 3.11+
-- Telegram API credentials from https://my.telegram.org/apps
-- Ollama installed locally
-- Supabase URL and service-role key for dashboard controls
+- **Telegram / Pyrogram** — receives and sends private messages.
+- **OpenAI API** — generates conversational replies in the cloud.
+- **Supabase** — stores dashboard settings, status, and synced messages.
+- **Railway** — runs the always-on Python worker.
+- **Vercel** — hosts the Next.js administration dashboard.
 
-## Configure
+Your Windows computer does not need to stay on after the worker is deployed to Railway.
 
-Copy `.env.example` to `.env` and fill in your own Telegram and Supabase credentials. Never share the contents of `.env`.
+## Required environment variables
 
-Required settings:
+Configure these in Railway's service variables. Never commit secrets to GitHub.
+
 - `TELEGRAM_API_ID`
 - `TELEGRAM_API_HASH`
 - `TELEGRAM_PHONE`
+- `SESSION_STRING` — recommended for cloud deployment; use the existing authenticated Pyrogram session string.
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL` — optional; defaults to `gpt-6-luna`.
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
-AI settings (defaults shown):
-- `OLLAMA_MODEL=qwen2.5:0.5b`
-- `OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`
+Optional voice features:
 
-Optional voice transcription:
-- `DEEPGRAM_API_KEY` (leave empty to disable)
+- `DEEPGRAM_API_KEY` — incoming voice transcription.
+- `VOICE_REPLY_ENABLED` — enable generated voice replies.
+- `TTS_VOICE` — default voice name.
 
-## Install and run locally
+Optional tuning:
 
-1. Install Ollama and download the model once:
-   `ollama pull qwen2.5:0.5b`
-2. Install Python dependencies:
-   `python -m pip install -r requirements.txt`
-3. Ensure Ollama is running:
-   `ollama serve`
-4. Start the Telegram worker only after the cloud worker has been stopped and the dashboard shows the bot is OFF:
-   `python main.py`
+- `CONTEXT_WINDOW=6`
+- `MAX_MESSAGES_PER_SESSION=6`
 
-Do not run the same Telegram account's worker in Railway and locally at the same time. Both workers may compete for the same Telegram session.
+See `.env.example` for the complete variable template.
 
-## Dashboard ON/OFF
+## Deploy the worker to Railway
 
-The dashboard stores the enabled setting in Supabase. The worker checks that setting before processing messages and again before sending a delayed reply. Keep the bot OFF while testing.
+1. Create or open the Railway project and connect this GitHub repository.
+2. Deploy the repository root using the included `Dockerfile`.
+3. Add all required variables listed above in the Railway service's Variables tab.
+4. Make sure the Telegram session is supplied through `SESSION_STRING`, or attach a persistent Railway volume at `/app/data` and restore the existing session file there.
+5. Keep automatic replies OFF in the dashboard while checking the deployment and logs.
+6. Confirm the worker reports a heartbeat in the dashboard before enabling replies.
 
-## Important hosting note
+Do not run two workers using the same Telegram account/session at the same time.
 
-Ollama at `127.0.0.1` is local to the computer where it runs. A Railway container cannot use the Ollama service on your Windows computer through this address. To use this no-API-key setup, run the Telegram worker on the Windows computer with Ollama installed; keep the dashboard hosted separately.
+## Dashboard
+
+The Next.js dashboard is in `web/` and can be deployed to Vercel. Configure its existing Supabase public URL and anon key environment variables in Vercel. The worker uses the Supabase service-role key only in Railway; never expose it to the browser.
+
+The dashboard controls the worker through the `bot_settings` and `bot_commands` tables. The worker fails closed: automatic replies remain disabled unless the dashboard setting is explicitly ON.
+
+## Conversation history
+
+The worker keeps a local SQLite working history and syncs each user/assistant message to Supabase for the dashboard. For persistence of SQLite counters/history across Railway restarts, attach a Railway volume at `/app/data`. Supabase retains the synced message records independently.
+
+## Install for development
+
+Python 3.11+ is required. Install dependencies with:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+For local development, set the same environment variables in a private `.env` file. No Ollama installation or local model process is needed.
 
 ## Security
 
-The Telegram session string and Supabase service-role key are secrets. Store them only in local environment variables or a protected hosting environment. Never commit them to GitHub.
+- Keep `OPENAI_API_KEY`, `SESSION_STRING`, `TELEGRAM_API_HASH`, and `SUPABASE_SERVICE_ROLE_KEY` private.
+- Do not upload `.env`, Telegram session files, or database files to GitHub.
+- OpenAI requests use `store=False`; the application's own conversation history remains in its configured storage.
