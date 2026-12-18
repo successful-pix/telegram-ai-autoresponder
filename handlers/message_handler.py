@@ -12,7 +12,6 @@ Features:
 
 import asyncio
 import os
-import random
 import logging
 
 from langdetect import detect, DetectorFactory, LangDetectException
@@ -24,15 +23,12 @@ from pyrogram.enums import ChatAction
 import config
 import supabase_sync
 
-from config import CONTEXT_WINDOW, MAX_MESSAGES_PER_SESSION
+from config import CONTEXT_WINDOW
 
 from db.manager import (
     add_message,
     get_recent_messages,
-    get_reply_count,
-    increment_reply_count,
     is_paused,
-    pause_user,
 )
 
 from ai.prompts import build_system_prompt, wrap_user_message
@@ -183,13 +179,6 @@ def register(app: Client):
             log.debug("User %d is paused.", user_id)
             return
 
-        if not is_contact:
-            count = await get_reply_count(user_id)
-            if count >= MAX_MESSAGES_PER_SESSION:
-                await message.reply(_SIGNOFF_STRANGER)
-                await pause_user(user_id, seconds=3600)
-                return
-
         text = await _resolve_text(message, user_id)
         if text is None:
             return
@@ -255,25 +244,13 @@ def register(app: Client):
             user_id, user.first_name or str(user_id), user.username, "assistant", reply_text
         )
 
-        new_count = (
-            await increment_reply_count(user_id)
-            if not is_contact
-            else None
-        )
-
         username = f"@{user.username}" if user.username else user.first_name
-        session_line = (
-            f"Replies: {new_count}/{MAX_MESSAGES_PER_SESSION}\n"
-            if not is_contact
-            else "Contact: unlimited conversation\n"
-        )
         notification = (
             "🤖 Automatic reply sent\n"
             f"👤 From: {username} (ID: {user_id})\n"
             f"🌍 Language: {language}\n"
             f"💬 Message: {text[:300]}\n"
             f"📝 Reply: {reply_text[:300]}\n"
-            f"{session_line}"
         )
 
         try:
@@ -281,9 +258,3 @@ def register(app: Client):
         except Exception as exc:
             log.warning("Could not notify owner: %s", exc)
 
-        if not is_contact and new_count >= MAX_MESSAGES_PER_SESSION:
-            await asyncio.sleep(random.uniform(1.0, 2.0))
-            if await supabase_sync.is_enabled():
-                await message.reply(_SIGNOFF_STRANGER)
-                await pause_user(user_id, seconds=3600)
-                log.info("Auto-signed off user %d.", user_id)
