@@ -123,8 +123,25 @@ async def _resolve_text(message: Message, user_id: int) -> str | None:
             return None
         return text
 
-    text = (message.text or "").strip()
-    return text or None
+    text = (message.text or message.caption or "").strip()
+    if text:
+        return text
+
+    if message.photo:
+        return "[The sender shared a photo. The image itself has not been analyzed.]"
+    if message.video:
+        return "[The sender shared a video. The video itself has not been analyzed.]"
+    if message.document:
+        return f"[The sender shared a document: {message.document.file_name or 'file'}]"
+    if message.audio:
+        return f"[The sender shared an audio file: {message.audio.title or 'audio'}]"
+    if message.animation:
+        return "[The sender shared an animation or GIF.]"
+    if message.sticker:
+        return f"[The sender shared a sticker: {message.sticker.emoji or 'sticker'}]"
+    if message.video_note:
+        return "[The sender shared a video note.]"
+    return None
 
 
 async def _send_reply(
@@ -161,7 +178,17 @@ def register(app: Client):
         filters.private
         & ~filters.me
         & filters.incoming
-        & (filters.text | filters.voice)
+        & (
+            filters.text
+            | filters.voice
+            | filters.photo
+            | filters.video
+            | filters.document
+            | filters.audio
+            | filters.animation
+            | filters.sticker
+            | filters.video_note
+        )
     )
     async def handle_private(client: Client, message: Message):
         user = message.from_user
