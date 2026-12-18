@@ -51,3 +51,27 @@ export async function saveSettings(formData: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/admin");
 }
+
+
+export async function saveContactSettings(formData: FormData) {
+  const supabase = await adminClient();
+  const telegram_user_id = String(formData.get("telegram_user_id") ?? "").trim();
+  if (!/^\\d{1,20}$/.test(telegram_user_id)) throw new Error("Invalid Telegram user ID.");
+
+  const values = {
+    telegram_user_id,
+    display_name: String(formData.get("display_name") ?? "").slice(0, 120),
+    personality: String(formData.get("personality") ?? "default"),
+    custom_instructions: String(formData.get("custom_instructions") ?? "").slice(0, 2000),
+    human_takeover: formData.get("human_takeover") === "on",
+    notifications_enabled: formData.get("notifications_enabled") === "on",
+    updated_at: new Date().toISOString(),
+  };
+  if (!["default", "romantic", "professional", "playful", "warm"].includes(values.personality)) {
+    throw new Error("Invalid personality.");
+  }
+
+  const { error } = await supabase.from("contact_settings").upsert(values, { onConflict: "telegram_user_id" });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin");
+}
