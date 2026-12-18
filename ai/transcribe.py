@@ -1,92 +1,31 @@
 """
-Multilingual voice-message transcription via Deepgram.
-
-Uses Deepgram Nova-3 multilingual mode to recognize supported
-languages automatically.
-
-Telegram voice notes are OGG/Opus, which Deepgram accepts directly.
+Telegram voice-message transcription through the existing OpenAI cloud API.
+No separate Deepgram account or API key is required.
 """
 
 import logging
 
-from deepgram import (
-    DeepgramClient,
-    PrerecordedOptions,
-    FileSource,
-)
-
-import config
+from openai import AsyncOpenAI
+from config import OPENAI_API_KEY
 
 log = logging.getLogger(__name__)
-
-_client = (
-    DeepgramClient(config.DEEPGRAM_API_KEY)
-    if config.VOICE_ENABLED
-    else None
-)
+_client = AsyncOpenAI(api_key=OPENAI_API_KEY, timeout=60.0, max_retries=2)
 
 
 async def transcribe_voice(file_path: str) -> str:
-    """
-    Transcribe a local audio file and return the recognized text.
-
-    Uses multilingual detection when configured with language="multi".
-
-    Raises:
-        RuntimeError: If Deepgram is not configured.
-        Exception: If transcription fails.
-    """
-
-    if _client is None:
-        raise RuntimeError(
-            "Deepgram is not configured. "
-            "Check DEEPGRAM_API_KEY in Railway Variables."
-        )
-
+    """Transcribe an OGG/Opus Telegram voice note in its original language."""
     try:
-
         with open(file_path, "rb") as audio_file:
-            payload: FileSource = {
-                "buffer": audio_file.read()
-            }
-
-        options = PrerecordedOptions(
-            model=config.DEEPGRAM_MODEL,
-            language=config.DEEPGRAM_LANGUAGE,
-            smart_format=True,
-        )
-
-        response = await (
-            _client.listen.asyncrest
-            .v("1")
-            .transcribe_file(payload, options)
-        )
-
-        transcript = (
-            response.results.channels[0]
-            .alternatives[0]
-            .transcript
-        )
-
-        transcript = transcript.strip()
-
-        if not transcript:
-            log.warning(
-                "Deepgram returned an empty transcription."
+            result = await _client.audio.transcriptions.create(
+                model="gpt-transcribe",
+                file=audio_file,
             )
-            return ""
-
-        log.info(
-            "Successfully transcribed voice message."
-        )
-
+        transcript = (result.text or "").strip()
+        if not transcript:
+            log.warning("OpenAI returned an empty voice transcription.")
+        else:
+            log.info("Voice message transcribed successfully.")
         return transcript
-
-    except Exception as exc:
-
-        log.error(
-            "Deepgram transcription error: %s",
-            exc,
-        )
-
+    except Exception:
+        log.exception("OpenAI voice transcription failed.")
         raise
