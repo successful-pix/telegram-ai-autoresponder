@@ -184,6 +184,7 @@ def register(app: Client):
             return
 
         settings = await supabase_sync.get_settings()
+        contact_settings = await supabase_sync.get_contact_settings(user_id)
 
         if await is_paused(user_id):
             log.info("Ignoring message id=%s from user=%d: this conversation is manually paused.", message.id, user_id)
@@ -191,6 +192,15 @@ def register(app: Client):
 
         text = await _resolve_text(message, user_id)
         if text is None:
+            return
+
+        if contact_settings.get("human_takeover"):
+            notice = f"Human takeover is ON for {user.first_name or user_id}. Message received; no automatic reply was sent."
+            await supabase_sync.record_notification(user_id, "human_takeover", {"message_preview": text[:250]})
+            try:
+                await client.send_message("me", notice + "\\nMessage: " + text[:500])
+            except Exception:
+                log.exception("Could not notify owner about human takeover for user %d", user_id)
             return
 
         language = detect_message_language(text)
@@ -209,7 +219,9 @@ def register(app: Client):
             # never prevent the actual reply from being generated.
             log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
 
-        system_prompt = build_system_prompt(is_contact)
+        personality = (contact_settings.get("personality") or "default").lower()
+        use_romantic_voice = is_contact or personality in ("romantic", "warm", "playful")
+        system_prompt = build_system_prompt(use_romantic_voice)
         dashboard_prompt = (settings.get("system_prompt") or "").strip()
         if dashboard_prompt:
             system_prompt += "\n\nAdditional dashboard instructions:\n" + dashboard_prompt
@@ -262,6 +274,29 @@ def register(app: Client):
         await supabase_sync.sync_message(
             user_id, user.first_name or str(user_id), user.username, "assistant", reply_text
         )
+
+        # Maintain long-term memory and compact summaries in Supabase.
+        try:
+            from ai.features import extract_memories, summarize_conversation
+            message_count = await supabase_sync.count_synced_messages(user_id)
+            if message_count and message_count % 10 == 0:
+                extended_history = await get_recent_messages(user_id, limit=30)
+                await extract_memories(user_id, extended_history)
+            if message_count and message_count % 20 == 0:
+                extended_history = await get_recent_messages(user_id, limit=30)
+                await summarize_conversation(user_id, extended_history, message_count)
+        except Exception:
+            log.exception("Conversation intelligence update failed for user %d", user_id)
+
+        await supabase_sync.record_notification(
+            user_id,
+            "message_replied",
+            {"emotion": emotion, "language": language, "message_preview": text[:250], "reply_preview": reply_text[:250]},
+        )
+        if emotion in ("sad", "angry", "worried"):
+            await supabase_sync.record_notification(
+                user_id, "emotional_attention", {"emotion": emotion, "message_preview": text[:300]}
+            )
 
         username = f"@{user.username}" if user.username else user.first_name
         notification = (
