@@ -24,7 +24,7 @@ OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-6-luna").strip()
 DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
 DEEPGRAM_MODEL: str = os.getenv("DEEPGRAM_MODEL", "nova-3")
 DEEPGRAM_LANGUAGE: str = os.getenv("DEEPGRAM_LANGUAGE", "multi")
-VOICE_ENABLED: bool = bool(DEEPGRAM_API_KEY)
+VOICE_ENABLED: bool = os.getenv("VOICE_ENABLED", "true").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _flag(name: str, default: str = "false") -> bool:
