@@ -169,14 +169,24 @@ def register(app: Client):
         is_voice = bool(message.voice)
         is_contact = getattr(user, "is_contact", False)
 
+        # Record receipt before any early-return so missed replies are diagnosable.
+        log.info(
+            "Incoming private %s message id=%s from user=%d (contact=%s).",
+            "voice" if is_voice else "text",
+            message.id,
+            user_id,
+            is_contact,
+        )
+
         # Fail closed unless the dashboard has explicitly enabled the bot.
         if not await supabase_sync.is_enabled():
+            log.warning("Ignoring message id=%s from user=%d: bot is disabled.", message.id, user_id)
             return
 
         settings = await supabase_sync.get_settings()
 
         if await is_paused(user_id):
-            log.debug("User %d is paused.", user_id)
+            log.info("Ignoring message id=%s from user=%d: this conversation is manually paused.", message.id, user_id)
             return
 
         text = await _resolve_text(message, user_id)
@@ -192,7 +202,12 @@ def register(app: Client):
         )
 
         action = ChatAction.RECORD_AUDIO if is_voice else ChatAction.TYPING
-        await client.send_chat_action(user_id, action)
+        try:
+            await client.send_chat_action(user_id, action)
+        except Exception as exc:
+            # Presence indicators are cosmetic; failure to show "typing" must
+            # never prevent the actual reply from being generated.
+            log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
 
         system_prompt = build_system_prompt(is_contact)
         dashboard_prompt = (settings.get("system_prompt") or "").strip()
@@ -231,13 +246,17 @@ def register(app: Client):
             log.info("Discarding queued reply for user %d because the bot was paused.", user_id)
             return
 
-        await _send_reply(
-            message,
-            reply_text,
-            as_voice=is_voice,
-            language=language,
-            voice_enabled=bool(settings.get("voice_enabled", False)),
-        )
+        try:
+            await _send_reply(
+                message,
+                reply_text,
+                as_voice=is_voice,
+                language=language,
+                voice_enabled=bool(settings.get("voice_enabled", False)),
+            )
+        except Exception:
+            log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
+            return
 
         await add_message(user_id, "assistant", reply_text)
         await supabase_sync.sync_message(
