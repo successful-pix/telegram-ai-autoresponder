@@ -16,11 +16,9 @@ API_ID: int = int(_require("TELEGRAM_API_ID"))
 API_HASH: str = _require("TELEGRAM_API_HASH")
 PHONE: str = _require("TELEGRAM_PHONE")
 
-# Local Ollama (no cloud API key required)
-OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5:0.5b")
-OLLAMA_BASE_URL: str = os.getenv(
-    "OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1"
-)
+# OpenAI cloud API
+OPENAI_API_KEY: str = _require("OPENAI_API_KEY")
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-6-luna").strip()
 
 # Deepgram (optional)
 DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
