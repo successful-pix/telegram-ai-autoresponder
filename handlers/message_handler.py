@@ -28,7 +28,6 @@ from config import CONTEXT_WINDOW
 from db.manager import (
     add_message,
     get_recent_messages,
-    is_paused,
 )
 
 from ai.prompts import build_system_prompt, wrap_user_message
@@ -196,7 +195,8 @@ def register(app: Client):
         is_voice = bool(message.voice)
         is_contact = getattr(user, "is_contact", False)
 
-        # Record receipt before any early-return so missed replies are diagnosable.
+        # Record receipt and mark the chat read immediately. This sends Telegram's
+        # native read receipt; it is independent of the later AI reply.
         log.info(
             "Incoming private %s message id=%s from user=%d (contact=%s).",
             "voice" if is_voice else "text",
@@ -204,6 +204,11 @@ def register(app: Client):
             user_id,
             is_contact,
         )
+        try:
+            await client.read_chat_history(user_id)
+            log.info("Marked Telegram chat as read for user %d.", user_id)
+        except Exception as exc:
+            log.warning("Could not mark Telegram chat as read for user %d: %s", user_id, exc)
 
         # Fail closed unless the dashboard has explicitly enabled the bot.
         if not await supabase_sync.is_enabled():
@@ -212,10 +217,6 @@ def register(app: Client):
 
         settings = await supabase_sync.get_settings()
         contact_settings = await supabase_sync.get_contact_settings(user_id)
-
-        if await is_paused(user_id):
-            log.info("Ignoring message id=%s from user=%d: this conversation is manually paused.", message.id, user_id)
-            return
 
         text = await _resolve_text(message, user_id)
         if text is None:
@@ -271,9 +272,12 @@ def register(app: Client):
             language_instruction = "Reply in natural English."
         else:
             language_instruction = (
-                f"The incoming message is written in language code: {language}. "
-                "Reply naturally in the same language as the incoming message. "
-                "Do not switch languages unnecessarily."
+                f"Identify the language of the sender's latest message. The language detector suggests code '{language}', "
+                "but use the actual message as the source of truth. Understand it fully, translating it internally if needed, "
+                "then reply naturally and fluently in THAT SAME LANGUAGE. Never default to Portuguese or English just because "
+                "of the account owner's profile. If the sender writes Vietnamese, answer in Vietnamese; if Spanish, answer in "
+                "Spanish; if French, answer in French; if Arabic, answer in Arabic; and likewise for any other language you can "
+                "understand. Do not include a translation unless the sender asks for one. Keep names and meaning accurate."
             )
         system_prompt += "\n\nIMPORTANT LANGUAGE RULE:\n" + language_instruction
         system_prompt += "\nKeep your reply natural, friendly, and conversational."
