@@ -54,12 +54,12 @@ async def get_recent_messages(user_id: int, limit: int) -> list[dict]:
         async with db.execute(
             """
             SELECT role, content FROM (
-                SELECT role, content, ts
+                SELECT id, role, content
                 FROM messages
                 WHERE user_id = ?
-                ORDER BY ts DESC
+                ORDER BY id DESC
                 LIMIT ?
-            ) ORDER BY ts ASC
+            ) ORDER BY id ASC
             """,
             (user_id, limit),
         ) as cursor:
