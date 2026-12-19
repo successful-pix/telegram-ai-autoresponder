@@ -84,14 +84,18 @@ def _is_picture_request(text: str) -> bool:
 
 
 def _is_voice_request(text: str) -> bool:
-    """Recognize requests for a spoken/voice message in common languages."""
+    """Recognize requests or invitations to exchange voice notes/calls."""
     pattern = (
-        r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio|voice message)\b|"
+        r"\b(voice\s*note|voice\s*message|audio\s*message|voice\s*clip)\b|"
+        r"\b(hear|listen to)\s+(your|the)\s+voice\b|"
+        r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio)\b|"
+        r"\b(send|share|leave)\s+you\s+(a\s+)?(voice\s*note|voice\s*message|audio)\b|"
+        r"\b(love|would love|wish|want)\s+to\s+(send|hear|exchange)\s+(you\s+)?(a\s+)?(voice\s*note|voice\s*message|audio)\b|"
+        r"\b(voice\s+call|video\s+call|talk\s+on\s+a\s+call|speak\s+on\s+the\s+phone)\b|"
         r"\b(can\s+i\s+hear\s+your\s+voice)\b|"
         r"\b(manda|envia)\s+(um\s+)?(áudio|audio|mensagem de voz)\b|"
-        r"\b(quero ouvir sua voz|manda um áudio|envia um áudio)\b|"
-        r"(gửi cho tôi|cho tôi nghe)\s*(một\s*)?(tin nhắn thoại|giọng nói|voice)|"
-        r"\b(send\s+your\s+voice|voice\s+note)\b"
+        r"\b(quero ouvir sua voz|manda um áudio|envia um áudio|adoraria ouvir sua voz)\b|"
+        r"(gửi cho tôi|cho tôi nghe)\s*(một\s*)?(tin nhắn thoại|giọng nói|voice)"
     )
     return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
 
@@ -321,10 +325,14 @@ def register(app: Client):
         )
         if voice_request:
             system_prompt += (
-                "\n\nVOICE MESSAGE REQUEST: The sender asked to hear a voice message. "
-                "Compose a short, natural reply entirely in Vietnamese because the requested "
-                "voice note must be spoken in Vietnamese. Do not claim this is a recording "
-                "or clone of the account owner's real voice."
+                "\n\nVOICE REPLY REQUIRED: Send this reply as an actual Telegram voice note. "
+                "Write a short, affectionate, romantic, natural message with loving words that "
+                "fits the conversation. The spoken message must be entirely in Vietnamese. "
+                "Never say or imply that you cannot record, cannot send audio, cannot generate "
+                "a voice message, or need to wait until a call. Never discuss AI, text-to-speech, "
+                "recording limitations, or technology in this reply. Simply say something warm "
+                "and loving that sounds natural when spoken. Do not claim it is a clone of the "
+                "account owner's real voice."
             )
         dashboard_prompt = (settings.get("system_prompt") or "").strip()
         if dashboard_prompt:
