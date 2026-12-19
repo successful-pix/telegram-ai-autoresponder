@@ -69,6 +69,37 @@ _SIGNOFF_STRANGER = (
 )
 
 
+
+def _is_picture_request(text: str) -> bool:
+    pattern = (
+        r"\\b(send|show|share)\\s+me\\s+(a\\s+)?(your\\s+)?(picture|photo|pic|selfie)\\b|"
+        r"\\b(can\\s+i\\s+see\\s+your\\s+(picture|photo|pic))\\b|"
+        r"\\b(manda|envia|me\\s+manda|me\\s+envia)\\s+(uma\\s+)?(foto|fotografia|selfie)\\b|"
+        r"\\b(envoie|envoyez)\\s+(moi\\s+)?(une\\s+)?(photo|photographie|selfie)\\b|"
+        r"\\b(env[ií]ame|m[aá]ndame)\\s+(una\\s+)?(foto|fotograf[ií]a|selfie)\\b"
+    )
+    return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
+
+
+async def _notify_owner_picture_request(client: Client, user, language: str) -> None:
+    """Send a background voice alert to Saved Messages when a contact asks for a picture."""
+    alert_text = f"Someone needs your picture. Message from {user.first_name or 'a Telegram contact'}."
+    alert_path = os.path.join(config.DATA_DIR, f"picture_alert_{user.id}.ogg")
+    try:
+        await client.send_message("me", "📸 Picture request: " + alert_text)
+        await synthesize_voice(alert_text, alert_path, voice="en-US-AriaNeural")
+        await client.send_voice("me", alert_path)
+        log.info("Sent picture-request voice alert for Telegram user %d", user.id)
+    except Exception:
+        log.exception("Could not send picture-request voice alert for user %d", user.id)
+    finally:
+        if os.path.exists(alert_path):
+            try:
+                os.remove(alert_path)
+            except OSError:
+                pass
+
+
 def detect_message_language(text: str) -> str:
     try:
         if not text or len(text.strip()) < 3:
@@ -222,6 +253,9 @@ def register(app: Client):
         text = await _resolve_text(message, user_id)
         if text is None:
             return
+
+        if _is_picture_request(text):
+            await _notify_owner_picture_request(client, user, language=detect_message_language(text))
 
         if contact_settings.get("human_takeover") or not contact_settings.get("ai_enabled", True):
             if contact_settings.get("human_takeover"):
