@@ -1,17 +1,45 @@
 """
-Async Google Gemini client for cloud-hosted Telegram replies.
-Conversation history is passed explicitly; no local model server is required.
+Dual-provider async text client for Telegram replies.
+Gemini is preferred; OpenAI automatically takes over if Gemini is not
+configured or its request fails.
 """
 
 import logging
 
-from google import genai
-from google.genai import types
-
-from config import GEMINI_API_KEY, GEMINI_MODEL
+from config import (
+    GEMINI_API_KEY,
+    GEMINI_MODEL,
+    OPENAI_API_KEY,
+    OPENAI_MODEL,
+)
 
 log = logging.getLogger(__name__)
-_client = genai.Client(api_key=GEMINI_API_KEY)
+
+_gemini_client = None
+_openai_client = None
+
+if GEMINI_API_KEY:
+    from google import genai
+    from google.genai import types
+    _gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+else:
+    types = None
+
+if OPENAI_API_KEY:
+    from openai import AsyncOpenAI
+    _openai_client = AsyncOpenAI(api_key=OPENAI_API_KEY)
+
+
+def _history_as_text(history: list[dict], user_message_wrapped: str) -> str:
+    parts = []
+    for item in history:
+        role = item.get("role")
+        content = item.get("content")
+        if role in ("user", "assistant", "model") and isinstance(content, str):
+            label = "Contact" if role == "user" else "Hoang"
+            parts.append(f"{label}: {content}")
+    parts.append(f"Contact: {user_message_wrapped}")
+    return "\n".join(parts)
 
 
 async def generate_reply(
@@ -20,30 +48,57 @@ async def generate_reply(
     user_message_wrapped: str,
     model: str | None = None,
 ) -> str:
-    """Generate a concise reply with Google's Gemini API."""
-    contents = []
-    for item in history:
-        role = item.get("role")
-        content = item.get("content")
-        if role not in ("user", "assistant", "model") or not isinstance(content, str):
-            continue
-        contents.append({
-            "role": "model" if role in ("assistant", "model") else "user",
-            "parts": [{"text": content}],
-        })
-    contents.append({"role": "user", "parts": [{"text": user_message_wrapped}]})
+    """Generate with Gemini first and automatically fall back to OpenAI."""
+    errors = []
 
-    response = await _client.aio.models.generate_content(
-        model=model or GEMINI_MODEL,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            max_output_tokens=350,
-            temperature=0.8,
-        ),
-    )
+    if _gemini_client is not None:
+        try:
+            contents = []
+            for item in history:
+                role = item.get("role")
+                content = item.get("content")
+                if role not in ("user", "assistant", "model") or not isinstance(content, str):
+                    continue
+                contents.append({
+                    "role": "model" if role in ("assistant", "model") else "user",
+                    "parts": [{"text": content}],
+                })
+            contents.append({"role": "user", "parts": [{"text": user_message_wrapped}]})
 
-    content = (response.text or "").strip()
-    if not content:
-        raise RuntimeError("Gemini returned an empty reply.")
-    return content
+            response = await _gemini_client.aio.models.generate_content(
+                model=model or GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    max_output_tokens=350,
+                    temperature=0.8,
+                ),
+            )
+            answer = (response.text or "").strip()
+            if answer:
+                return answer
+            raise RuntimeError("Gemini returned an empty reply.")
+        except Exception as exc:
+            log.exception("Gemini failed; trying OpenAI fallback.")
+            errors.append(f"Gemini: {type(exc).__name__}: {exc}")
+
+    if _openai_client is not None:
+        try:
+            response = await _openai_client.chat.completions.create(
+                model=model or OPENAI_MODEL,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": _history_as_text(history, user_message_wrapped)},
+                ],
+                max_tokens=350,
+                temperature=0.8,
+            )
+            answer = (response.choices[0].message.content or "").strip()
+            if answer:
+                return answer
+            raise RuntimeError("OpenAI returned an empty reply.")
+        except Exception as exc:
+            log.exception("OpenAI fallback also failed.")
+            errors.append(f"OpenAI: {type(exc).__name__}: {exc}")
+
+    raise RuntimeError("All configured AI providers failed. " + " | ".join(errors))
