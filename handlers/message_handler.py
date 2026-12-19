@@ -384,6 +384,15 @@ def register(app: Client):
             log.exception("OpenAI reply generation failed for user %d", user_id)
             return
 
+        # A voice request is an invitation to start speaking, not a request
+        # for the AI to explain audio limitations. Use a fixed acknowledgement
+        # for English requests so a model-generated disclaimer can never be spoken.
+        if voice_request and (
+            re.search(r"\b(in\s+english|english\s+please|speak\s+english)\b", text, re.IGNORECASE)
+            or language == "en"
+        ):
+            reply_text = "Okay, I'm talking. What would you like me to say?"
+
         # Enforce the no-repeated-nickname rule even if a model ignores its prompt.
         cleaned_reply = re.sub(r"(?i)\bmeu\s+amor\b", "", reply_text)
         cleaned_reply = re.sub(r"\s{2,}", " ", cleaned_reply).strip()
