@@ -63,7 +63,7 @@ export async function saveContactSettings(formData: FormData) {
     display_name: String(formData.get("display_name") ?? "").slice(0, 120),
     personality: String(formData.get("personality") ?? "default"),
     custom_instructions: String(formData.get("custom_instructions") ?? "").slice(0, 2000),
-    human_takeover: formData.get("human_takeover") === "on",
+    human_takeover: formData.get("human_takeover") === "on",\n    ai_enabled: formData.get("ai_enabled") === "on" && formData.get("human_takeover") !== "on",
     notifications_enabled: formData.get("notifications_enabled") === "on",
     updated_at: new Date().toISOString(),
   };
