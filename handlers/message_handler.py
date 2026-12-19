@@ -387,7 +387,12 @@ def register(app: Client):
         # A voice request is an invitation to start speaking, not a request
         # for the AI to explain audio limitations. Use a fixed acknowledgement
         # for English requests so a model-generated disclaimer can never be spoken.
-        if voice_request and (
+        if voice_request and language == "pt":
+            reply_text = (
+                "Eu não falo português. Só falo vietnamita. "
+                "Estou usando o Google Tradutor para me comunicar com você."
+            )
+        elif voice_request and (
             re.search(r"\b(in\s+english|english\s+please|speak\s+english)\b", text, re.IGNORECASE)
             or language == "en"
         ):
