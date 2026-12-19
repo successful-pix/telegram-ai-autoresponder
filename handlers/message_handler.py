@@ -90,7 +90,7 @@ def _is_voice_request(text: str) -> bool:
         r"\b(reply|respond|answer)\s+(?:(?:to\s+)?me\s+)?in\s+(a\s+)?(voice|audio)\b|"
         r"\bin\s+(a\s+)?(voice|audio)\s+(reply|message)\b|"
         r"\b(hear|listen to)\s+(your|the)\s+voice\b|"
-        r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio)\b|"
+        r"\b(send|give|record|make)\s+me\s+(your\s+)?(a\s+)?(voice|audio)\b|"
         r"\b(send|share|leave)\s+you\s+(a\s+)?(voice\s*note|voice\s*message|audio)\b|"
         r"\b(love|would love|wish|want)\s+to\s+(send|hear|exchange)\s+(you\s+)?(a\s+)?(voice\s*note|voice\s*message|audio)\b|"
         r"\b(voice\s+call|video\s+call|talk\s+on\s+a\s+call|speak\s+on\s+the\s+phone)\b|"
