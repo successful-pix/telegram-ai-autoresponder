@@ -222,13 +222,16 @@ def register(app: Client):
         if text is None:
             return
 
-        if contact_settings.get("human_takeover"):
-            notice = f"Human takeover is ON for {user.first_name or user_id}. Message received; no automatic reply was sent."
-            await supabase_sync.record_notification(user_id, "human_takeover", {"message_preview": text[:250]})
-            try:
-                await client.send_message("me", notice + "\\nMessage: " + text[:500])
-            except Exception:
-                log.exception("Could not notify owner about human takeover for user %d", user_id)
+        if contact_settings.get("human_takeover") or not contact_settings.get("ai_enabled", True):
+            if contact_settings.get("human_takeover"):
+                notice = f"Human takeover is ON for {user.first_name or user_id}. Message received; no automatic reply was sent."
+                await supabase_sync.record_notification(user_id, "human_takeover", {"message_preview": text[:250]})
+                try:
+                    await client.send_message("me", notice + "\\nMessage: " + text[:500])
+                except Exception:
+                    log.exception("Could not notify owner about human takeover for user %d", user_id)
+            else:
+                log.info("AI replies disabled for selected contact user=%d; skipping.", user_id)
             return
 
         language = detect_message_language(text)
