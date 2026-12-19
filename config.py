@@ -16,12 +16,14 @@ API_ID: int = int(_require("TELEGRAM_API_ID"))
 API_HASH: str = _require("TELEGRAM_API_HASH")
 PHONE: str = _require("TELEGRAM_PHONE")
 
-# Gemini is the primary text-generation provider. OpenAI remains optional for
-# the existing voice-transcription path only.
-GEMINI_API_KEY: str = _require("GEMINI_API_KEY")
+# Either cloud text provider may be configured. Gemini is tried first;
+# OpenAI is the automatic fallback when Gemini is missing or unavailable.
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
 OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
-OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "").strip()
+OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
+if not GEMINI_API_KEY and not OPENAI_API_KEY:
+    raise EnvironmentError("Set at least one text provider key: GEMINI_API_KEY or OPENAI_API_KEY.")
 
 # Deepgram (optional)
 DEEPGRAM_API_KEY: str = os.getenv("DEEPGRAM_API_KEY", "")
