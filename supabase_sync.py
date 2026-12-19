@@ -215,6 +215,7 @@ async def get_contact_settings(user_id: int) -> dict:
         "personality": "default",
         "custom_instructions": "",
         "human_takeover": False,
+        "ai_enabled": True,
         "notifications_enabled": True,
     }
 
