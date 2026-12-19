@@ -19,7 +19,7 @@ PHONE: str = _require("TELEGRAM_PHONE")
 # Either cloud text provider may be configured. Gemini is tried first;
 # OpenAI is the automatic fallback when Gemini is missing or unavailable.
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
 OPENAI_MODEL: str = os.getenv("OPENAI_MODEL", "gpt-4o-mini").strip()
 if not GEMINI_API_KEY and not OPENAI_API_KEY:
