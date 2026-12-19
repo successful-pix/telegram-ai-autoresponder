@@ -13,6 +13,7 @@ Features:
 import asyncio
 import os
 import logging
+import re
 
 from langdetect import detect, DetectorFactory, LangDetectException
 
@@ -297,6 +298,14 @@ def register(app: Client):
         except Exception:
             log.exception("OpenAI reply generation failed for user %d", user_id)
             return
+
+        # Enforce the no-repeated-nickname rule even if a model ignores its prompt.
+        cleaned_reply = re.sub(r"(?i)\\bmeu\\s+amor\\b[,! ]*", "", reply_text)
+        cleaned_reply = re.sub(r"\\s{2,}", " ", cleaned_reply).strip()
+        cleaned_reply = re.sub(r"\\s+([,.!?])", r"\\1", cleaned_reply)
+        if cleaned_reply != reply_text:
+            log.info("Removed unwanted repeated pet name from reply for user %d.", user_id)
+            reply_text = cleaned_reply
 
         # Short reply delay: 5 seconds.
         await asyncio.sleep(5)
