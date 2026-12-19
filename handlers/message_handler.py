@@ -14,6 +14,8 @@ import asyncio
 import os
 import logging
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from langdetect import detect, DetectorFactory, LangDetectException
 
@@ -181,9 +183,11 @@ async def _send_reply(
     as_voice: bool,
     language: str,
     voice_enabled: bool = False,
+    force_voice: bool = False,
+    voice_override: str | None = None,
 ) -> None:
-    if as_voice and (config.VOICE_REPLY_ENABLED or voice_enabled):
-        voice = get_female_voice(language)
+    if (as_voice and (config.VOICE_REPLY_ENABLED or voice_enabled)) or force_voice:
+        voice = voice_override or get_female_voice(language)
         ogg_path = os.path.join(
             config.DATA_DIR,
             f"reply_{message.from_user.id}_{message.id}.ogg",
@@ -257,6 +261,8 @@ def register(app: Client):
         if _is_picture_request(text):
             await _notify_owner_picture_request(client, user, language=detect_message_language(text))
 
+        voice_request = _is_voice_request(text)
+
         if contact_settings.get("human_takeover") or not contact_settings.get("ai_enabled", True):
             if contact_settings.get("human_takeover"):
                 notice = f"Human takeover is ON for {user.first_name or user_id}. Message received; no automatic reply was sent."
@@ -290,6 +296,23 @@ def register(app: Client):
         personality = (contact_settings.get("personality") or "default").lower()
         use_romantic_voice = is_contact or personality in ("romantic", "warm", "playful")
         system_prompt = build_system_prompt(use_romantic_voice)
+
+        # Always use the live Germany clock (including automatic daylight-saving changes).
+        germany_now = datetime.now(ZoneInfo("Europe/Berlin"))
+        germany_time = germany_now.strftime("%A, %d %B %Y, %H:%M")
+        system_prompt += (
+            "\\n\\nLIVE TIME REFERENCE:\\n"
+            f"Current local date and time in Germany (Europe/Berlin): {germany_time}. "
+            "If asked for the time or date in Germany, use this exact value. "
+            "Do not guess and do not use the sender's local time."
+        )
+        if voice_request:
+            system_prompt += (
+                "\\n\\nVOICE MESSAGE REQUEST: The sender asked to hear a voice message. "
+                "Compose a short, natural reply entirely in Vietnamese because the requested "
+                "voice note must be spoken in Vietnamese. Do not claim this is a recording "
+                "or clone of the account owner's real voice."
+            )
         dashboard_prompt = (settings.get("system_prompt") or "").strip()
         if dashboard_prompt:
             system_prompt += "\n\nAdditional dashboard instructions:\n" + dashboard_prompt
@@ -357,6 +380,8 @@ def register(app: Client):
                 as_voice=is_voice,
                 language=language,
                 voice_enabled=bool(settings.get("voice_enabled", False)),
+                force_voice=voice_request,
+                voice_override="vi-VN-HoaiMyNeural" if voice_request else None,
             )
         except Exception:
             log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
