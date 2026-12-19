@@ -87,7 +87,7 @@ def _is_voice_request(text: str) -> bool:
     """Recognize requests or invitations to exchange voice notes/calls."""
     pattern = (
         r"\b(voice\s*note|voice\s*message|audio\s*message|voice\s*clip)\b|"
-        r"\b(reply|respond|answer)\s+(to\s+me\s+)?in\s+(a\s+)?(voice|audio)\b|"
+        r"\b(reply|respond|answer)\s+(?:(?:to\s+)?me\s+)?in\s+(a\s+)?(voice|audio)\b|"
         r"\bin\s+(a\s+)?(voice|audio)\s+(reply|message)\b|"
         r"\b(hear|listen to)\s+(your|the)\s+voice\b|"
         r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio)\b|"
@@ -216,7 +216,10 @@ async def _send_reply(
             await message.reply_voice(ogg_path)
             return
         except Exception as exc:
-            log.error("Voice generation failed: %s", exc)
+            log.exception("Voice generation failed: %s", exc)
+            if force_voice:
+                # Never replace a requested voice note with a text disclaimer.
+                return
         finally:
             if os.path.exists(ogg_path):
                 try:
