@@ -300,9 +300,10 @@ def register(app: Client):
             return
 
         # Enforce the no-repeated-nickname rule even if a model ignores its prompt.
-        cleaned_reply = re.sub(r"(?i)\\bmeu\\s+amor\\b[,! ]*", "", reply_text)
-        cleaned_reply = re.sub(r"\\s{2,}", " ", cleaned_reply).strip()
-        cleaned_reply = re.sub(r"\\s+([,.!?])", r"\\1", cleaned_reply)
+        cleaned_reply = re.sub(r"(?i)\bmeu\s+amor\b", "", reply_text)
+        cleaned_reply = re.sub(r"\s{2,}", " ", cleaned_reply).strip()
+        cleaned_reply = re.sub(r"\s+([,.!?])", r"\1", cleaned_reply)
+        cleaned_reply = re.sub(r"^[,!.?]+\s*", "", cleaned_reply).strip()
         if cleaned_reply != reply_text:
             log.info("Removed unwanted repeated pet name from reply for user %d.", user_id)
             reply_text = cleaned_reply
