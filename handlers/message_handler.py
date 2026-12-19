@@ -328,7 +328,7 @@ def register(app: Client):
             "If asked for the time or date in Germany, use this exact value. "
             "Do not guess and do not use the sender's local time."
         )
-        if voice_request:
+        if voice_request and language != "pt":
             system_prompt += (
                 "\n\nVOICE REPLY REQUIRED: Send this reply as an actual Telegram voice note. "
                 "Write a short, affectionate, romantic, natural message with loving words that "
@@ -419,11 +419,11 @@ def register(app: Client):
             await _send_reply(
                 message,
                 reply_text,
-                as_voice=is_voice,
+                as_voice=is_voice and not (voice_request and language == "pt"),
                 language=language,
-                voice_enabled=bool(settings.get("voice_enabled", False)),
-                force_voice=voice_request,
-                voice_override=get_female_voice(language) if voice_request else None,
+                voice_enabled=bool(settings.get("voice_enabled", False)) and not (voice_request and language == "pt"),
+                force_voice=voice_request and language != "pt",
+                voice_override=get_female_voice(language) if voice_request and language != "pt" else None,
             )
         except Exception:
             log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
