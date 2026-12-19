@@ -1,18 +1,17 @@
 """
-Async OpenAI client for cloud-hosted Telegram replies.
-
-The worker uses the OpenAI Responses API. No local model server is required.
+Async Google Gemini client for cloud-hosted Telegram replies.
+Conversation history is passed explicitly; no local model server is required.
 """
 
-from openai import AsyncOpenAI
+import logging
 
-from config import OPENAI_API_KEY, OPENAI_MODEL
+from google import genai
+from google.genai import types
 
-_client = AsyncOpenAI(
-    api_key=OPENAI_API_KEY,
-    timeout=45.0,
-    max_retries=2,
-)
+from config import GEMINI_API_KEY, GEMINI_MODEL
+
+log = logging.getLogger(__name__)
+_client = genai.Client(api_key=GEMINI_API_KEY)
 
 
 async def generate_reply(
@@ -21,24 +20,30 @@ async def generate_reply(
     user_message_wrapped: str,
     model: str | None = None,
 ) -> str:
-    """Generate a concise reply with OpenAI's cloud API."""
+    """Generate a concise reply with Google's Gemini API."""
+    contents = []
+    for item in history:
+        role = item.get("role")
+        content = item.get("content")
+        if role not in ("user", "assistant", "model") or not isinstance(content, str):
+            continue
+        contents.append({
+            "role": "model" if role in ("assistant", "model") else "user",
+            "parts": [{"text": content}],
+        })
+    contents.append({"role": "user", "parts": [{"text": user_message_wrapped}]})
 
-    input_messages = list(history)
-    input_messages.append({"role": "user", "content": user_message_wrapped})
-
-    response = await _client.responses.create(
-        model=model or OPENAI_MODEL,
-        instructions=system_prompt,
-        input=input_messages,
-        max_output_tokens=350,
-        reasoning={"effort": "none"},
-        # Conversation history is already stored by this application.
-        # Do not retain an additional copy as an OpenAI Response object.
-        store=False,
+    response = await _client.aio.models.generate_content(
+        model=model or GEMINI_MODEL,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system_prompt,
+            max_output_tokens=350,
+            temperature=0.8,
+        ),
     )
 
-    content = (response.output_text or "").strip()
+    content = (response.text or "").strip()
     if not content:
-        raise RuntimeError("OpenAI returned an empty reply.")
-
+        raise RuntimeError("Gemini returned an empty reply.")
     return content
