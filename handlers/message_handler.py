@@ -87,6 +87,8 @@ def _is_voice_request(text: str) -> bool:
     """Recognize requests or invitations to exchange voice notes/calls."""
     pattern = (
         r"\b(voice\s*note|voice\s*message|audio\s*message|voice\s*clip)\b|"
+        r"\b(reply|respond|answer)\s+(to\s+me\s+)?in\s+(a\s+)?(voice|audio)\b|"
+        r"\bin\s+(a\s+)?(voice|audio)\s+(reply|message)\b|"
         r"\b(hear|listen to)\s+(your|the)\s+voice\b|"
         r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio)\b|"
         r"\b(send|share|leave)\s+you\s+(a\s+)?(voice\s*note|voice\s*message|audio)\b|"
