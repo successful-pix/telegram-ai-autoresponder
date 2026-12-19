@@ -74,11 +74,24 @@ _SIGNOFF_STRANGER = (
 
 def _is_picture_request(text: str) -> bool:
     pattern = (
-        r"\\b(send|show|share)\\s+me\\s+(a\\s+)?(your\\s+)?(picture|photo|pic|selfie)\\b|"
-        r"\\b(can\\s+i\\s+see\\s+your\\s+(picture|photo|pic))\\b|"
-        r"\\b(manda|envia|me\\s+manda|me\\s+envia)\\s+(uma\\s+)?(foto|fotografia|selfie)\\b|"
-        r"\\b(envoie|envoyez)\\s+(moi\\s+)?(une\\s+)?(photo|photographie|selfie)\\b|"
-        r"\\b(env[ií]ame|m[aá]ndame)\\s+(una\\s+)?(foto|fotograf[ií]a|selfie)\\b"
+        r"\b(send|show|share)\s+me\s+(a\s+)?(your\s+)?(picture|photo|pic|selfie)\b|"
+        r"\b(can\s+i\s+see\s+your\s+(picture|photo|pic))\b|"
+        r"\b(manda|envia|me\s+manda|me\s+envia)\s+(uma\s+)?(foto|fotografia|selfie)\b|"
+        r"\b(envoie|envoyez)\s+(moi\s+)?(une\s+)?(photo|photographie|selfie)\b|"
+        r"\b(env[ií]ame|m[aá]ndame)\s+(una\s+)?(foto|fotograf[ií]a|selfie)\b"
+    )
+    return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
+
+
+def _is_voice_request(text: str) -> bool:
+    """Recognize requests for a spoken/voice message in common languages."""
+    pattern = (
+        r"\b(send|give|record|make)\s+me\s+(a\s+)?(voice|audio|voice message)\b|"
+        r"\b(can\s+i\s+hear\s+your\s+voice)\b|"
+        r"\b(manda|envia)\s+(um\s+)?(áudio|audio|mensagem de voz)\b|"
+        r"\b(quero ouvir sua voz|manda um áudio|envia um áudio)\b|"
+        r"(gửi cho tôi|cho tôi nghe)\s*(một\s*)?(tin nhắn thoại|giọng nói|voice)|"
+        r"\b(send\s+your\s+voice|voice\s+note)\b"
     )
     return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
 
@@ -301,14 +314,14 @@ def register(app: Client):
         germany_now = datetime.now(ZoneInfo("Europe/Berlin"))
         germany_time = germany_now.strftime("%A, %d %B %Y, %H:%M")
         system_prompt += (
-            "\\n\\nLIVE TIME REFERENCE:\\n"
+            "\n\nLIVE TIME REFERENCE:\n"
             f"Current local date and time in Germany (Europe/Berlin): {germany_time}. "
             "If asked for the time or date in Germany, use this exact value. "
             "Do not guess and do not use the sender's local time."
         )
         if voice_request:
             system_prompt += (
-                "\\n\\nVOICE MESSAGE REQUEST: The sender asked to hear a voice message. "
+                "\n\nVOICE MESSAGE REQUEST: The sender asked to hear a voice message. "
                 "Compose a short, natural reply entirely in Vietnamese because the requested "
                 "voice note must be spoken in Vietnamese. Do not claim this is a recording "
                 "or clone of the account owner's real voice."
