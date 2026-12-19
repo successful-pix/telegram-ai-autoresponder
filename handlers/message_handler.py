@@ -332,7 +332,9 @@ def register(app: Client):
             system_prompt += (
                 "\n\nVOICE REPLY REQUIRED: Send this reply as an actual Telegram voice note. "
                 "Write a short, affectionate, romantic, natural message with loving words that "
-                "fits the conversation. The spoken message must be entirely in Vietnamese. "
+                "fits the conversation. Speak in the language explicitly requested by the sender "
+                "(for example, if they ask for English, speak English); otherwise use the sender’s "
+                "latest message language. "
                 "Never say or imply that you cannot record, cannot send audio, cannot generate "
                 "a voice message, or need to wait until a call. Never discuss AI, text-to-speech, "
                 "recording limitations, or technology in this reply. Simply say something warm "
@@ -407,7 +409,7 @@ def register(app: Client):
                 language=language,
                 voice_enabled=bool(settings.get("voice_enabled", False)),
                 force_voice=voice_request,
-                voice_override="vi-VN-HoaiMyNeural" if voice_request else None,
+                voice_override=get_female_voice(language) if voice_request else None,
             )
         except Exception:
             log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
