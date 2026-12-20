@@ -419,11 +419,36 @@ def register(app: Client):
         system_prompt += "\n\nIMPORTANT LANGUAGE RULE:\n" + language_instruction
         system_prompt += "\nKeep your reply natural, friendly, and conversational."
 
-        history = await get_recent_messages(user_id, limit=CONTEXT_WINDOW)
-        if history and history[-1]["role"] == "user":
+        # Supabase is the durable source of truth. SQLite is a fallback if the
+        # cloud history request is temporarily unavailable.
+        history = await supabase_sync.get_recent_messages(user_id, limit=max(CONTEXT_WINDOW, 20))
+        if not history:
+            history = await get_recent_messages(user_id, limit=max(CONTEXT_WINDOW, 20))
+
+        # The current incoming message was saved before context retrieval.
+        # Remove that final copy because it is passed separately below.
+        if history and history[-1]["role"] == "user" and history[-1]["content"] == text:
             history = history[:-1]
 
-        wrapped = wrap_user_message(text)
+        # Telegram's swipe-to-reply/quote feature identifies the exact message
+        # the sender is answering. Give that quoted message explicit priority.
+        replied = message.reply_to_message
+        replied_text = ""
+        if replied:
+            replied_text = (replied.text or replied.caption or "").strip()
+            if not replied_text:
+                replied_text = "[The replied-to message contains media or no text.]"
+
+        wrapped_text = text
+        if replied_text:
+            wrapped_text = (
+                "The sender used Telegram's reply-to-message feature to respond to "
+                "the following specific message. Answer their latest text in direct "
+                "context of the quoted message. Do not confuse it with older messages.\n"
+                f"<quoted_message>\n{replied_text}\n</quoted_message>\n"
+                f"<sender_reply>\n{text}\n</sender_reply>"
+            )
+        wrapped = wrap_user_message(wrapped_text)
 
         try:
             # The OpenAI model is configured by OPENAI_MODEL in the cloud environment.
