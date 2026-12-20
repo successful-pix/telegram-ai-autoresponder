@@ -41,7 +41,7 @@ VOICE_REPLY_ENABLED: bool = _flag("VOICE_REPLY_ENABLED", "false")
 TTS_VOICE: str = os.getenv("TTS_VOICE", "en-US-AriaNeural")
 
 # Dialogue limits
-CONTEXT_WINDOW: int = int(os.getenv("CONTEXT_WINDOW", "6"))
+CONTEXT_WINDOW: int = int(os.getenv("CONTEXT_WINDOW", "20"))
 MAX_MESSAGES_PER_SESSION: int = int(os.getenv("MAX_MESSAGES_PER_SESSION", "6"))
 
 # Paths
