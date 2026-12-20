@@ -216,7 +216,7 @@ async def _send_reply(
     voice_enabled: bool = False,
     force_voice: bool = False,
     voice_override: str | None = None,
-) -> None:
+) -> bool:
     if (as_voice and (config.VOICE_REPLY_ENABLED or voice_enabled)) or force_voice:
         voice = voice_override or get_female_voice(language)
         ogg_path = os.path.join(
@@ -226,12 +226,12 @@ async def _send_reply(
         try:
             await synthesize_voice(reply_text, ogg_path, voice=voice)
             await message.reply_voice(ogg_path)
-            return
+            return True
         except Exception as exc:
             log.exception("Voice generation failed: %s", exc)
             if force_voice:
-                # Never replace a requested voice note with a text disclaimer.
-                return
+                # Never mark the chat read when the requested voice note failed.
+                return False
         finally:
             if os.path.exists(ogg_path):
                 try:
@@ -240,6 +240,7 @@ async def _send_reply(
                     pass
 
     await message.reply(reply_text)
+    return True
 
 
 def register(app: Client):
@@ -482,7 +483,7 @@ def register(app: Client):
         # using the updated context instead of sending a stale/duplicate reply.
         try:
             async for latest_message in client.get_chat_history(user_id, limit=1):
-                if not latest_message.outgoing and latest_message.id > message.id:
+                if latest_message.id > message.id:
                     log.info(
                         "Skipping stale reply for user %d: newer incoming message id=%s exists.",
                         user_id, latest_message.id
@@ -511,7 +512,7 @@ def register(app: Client):
             log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
 
         try:
-            await _send_reply(
+            sent_successfully = await _send_reply(
                 message,
                 reply_text,
                 as_voice=is_voice and not (voice_request and language == "pt"),
@@ -520,6 +521,9 @@ def register(app: Client):
                 force_voice=voice_request and language != "pt",
                 voice_override=get_female_voice(language) if voice_request and language != "pt" else None,
             )
+            if not sent_successfully:
+                log.warning("Reply was not sent for user %d; leaving chat unread.", user_id)
+                return
         except Exception:
             log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
             return
