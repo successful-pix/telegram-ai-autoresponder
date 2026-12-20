@@ -5,7 +5,7 @@ Features:
 - Detects the language of incoming messages.
 - Replies in the same language.
 - Selects a female voice matching the detected language.
-- Waits randomly between 2 and 5 minutes.
+- Waits exactly 1 minute before sending replies.
 - Preserves conversation history and reply limits.
 - Supports incoming voice messages through Deepgram.
 """
@@ -14,7 +14,6 @@ import asyncio
 import os
 import logging
 import re
-import random
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -526,9 +525,9 @@ def register(app: Client):
             log.info("Removed unwanted repeated pet name from reply for user %d.", user_id)
             reply_text = cleaned_reply
 
-        # Wait a genuine random 30–60 seconds after composing the reply.
-        delay_seconds = random.randint(30, 60)
-        log.info("Waiting %d seconds before replying to user %d (message id=%s).", delay_seconds, user_id, message.id)
+        # Wait exactly 60 seconds after composing the reply.
+        delay_seconds = 60
+        log.info("Waiting exactly %d seconds before replying to user %d (message id=%s).", delay_seconds, user_id, message.id)
         await asyncio.sleep(delay_seconds)
 
         # If a newer message arrived during the wait, let its handler answer
