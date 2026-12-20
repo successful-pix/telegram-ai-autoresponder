@@ -280,7 +280,8 @@ def register(app: Client):
         if text is None:
             return
 
-        if _is_picture_request(text):
+        picture_request = _is_picture_request(text)
+        if picture_request:
             await _notify_owner_picture_request(client, user, language=detect_message_language(text))
 
         voice_request = _is_voice_request(text)
@@ -376,10 +377,34 @@ def register(app: Client):
             log.exception("OpenAI reply generation failed for user %d", user_id)
             return
 
+        # Picture requests get a clear promise for later, never an implication
+        # that the picture is being sent immediately. Reply in the sender's language.
+        if picture_request:
+            picture_replies = {
+                "en": "I will send it to you soon.",
+                "pt": "Vou enviar para você em breve.",
+                "vi": "Tôi sẽ gửi cho bạn sớm nhé.",
+                "es": "Te la enviaré pronto.",
+                "fr": "Je te l'enverrai bientôt.",
+                "de": "Ich schicke es dir bald.",
+                "it": "Te la manderò presto.",
+                "nl": "Ik stuur het je binnenkort.",
+                "ru": "Я скоро тебе это отправлю.",
+                "tr": "Sana yakında göndereceğim.",
+                "hi": "मैं इसे आपको जल्द ही भेजूँगा।",
+                "ar": "سأرسلها لك قريبًا.",
+                "id": "Saya akan mengirimkannya kepada Anda segera.",
+                "th": "ฉันจะส่งให้คุณเร็ว ๆ นี้",
+                "ja": "すぐに送りますね。",
+                "ko": "곧 보내드릴게요.",
+                "zh-cn": "我很快就发给你。",
+            }
+            reply_text = picture_replies.get(language, "I will send it to you soon.")
+
         # A voice request is an invitation to start speaking, not a request
         # for the AI to explain audio limitations. Use a fixed acknowledgement
         # for English requests so a model-generated disclaimer can never be spoken.
-        if voice_request and language == "pt":
+        elif voice_request and language == "pt":
             reply_text = (
                 "Eu não falo português. Só falo vietnamita. "
                 "Estou usando o Google Tradutor para me comunicar com você."
