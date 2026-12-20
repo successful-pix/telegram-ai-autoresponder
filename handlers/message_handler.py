@@ -18,7 +18,7 @@ import random
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from langdetect import detect, DetectorFactory, LangDetectException
+from langdetect import detect, detect_langs, DetectorFactory, LangDetectException
 
 from pyrogram import Client, filters, raw
 from pyrogram.types import Message
@@ -133,17 +133,43 @@ async def _notify_owner_picture_request(client: Client, user, language: str) -> 
                 pass
 
 
-def detect_message_language(text: str) -> str:
+def _confident_language(text: str) -> str | None:
+    """Return a language only when there is enough text and a strong detector signal."""
+    sample = (text or "").strip()
+    if len(sample) < 12 or len(re.findall(r"\\w+", sample)) < 2:
+        return None
     try:
-        if not text or len(text.strip()) < 3:
-            return "en"
-        language = detect(text)
+        candidates = detect_langs(sample)
+        if not candidates or candidates[0].prob < 0.85:
+            return None
+        language = candidates[0].lang
         return "zh-cn" if language.startswith("zh") else language
-    except LangDetectException:
-        return "en"
-    except Exception as exc:
-        log.warning("Language detection failed: %s", exc)
-        return "en"
+    except (LangDetectException, Exception):
+        return None
+
+
+async def detect_chat_language(user_id: int, text: str) -> str:
+    """Use the latest message when clear; otherwise retain the contact's recent language."""
+    detected = _confident_language(text)
+    if detected:
+        return detected
+
+    try:
+        previous_messages = await get_recent_messages(user_id, limit=30)
+        for item in reversed(previous_messages):
+            if item.get("role") != "user":
+                continue
+            previous_language = _confident_language(item.get("content", ""))
+            if previous_language:
+                log.info(
+                    "Ambiguous/short message from user %d; retaining recent language=%s.",
+                    user_id, previous_language
+                )
+                return previous_language
+    except Exception:
+        log.exception("Could not recover recent language for user %d", user_id)
+
+    return "en"
 
 
 def get_female_voice(language: str) -> str:
@@ -292,7 +318,7 @@ def register(app: Client):
         if text is None:
             return
 
-        language = detect_message_language(text)
+        language = await detect_chat_language(user_id, text)
         picture_request = _is_picture_request(text)
         picture_already_sent = await _has_sent_picture(client, user_id) if picture_request else False
         if picture_request and not picture_already_sent:
@@ -382,9 +408,10 @@ def register(app: Client):
             language_instruction = "Reply in natural English."
         else:
             language_instruction = (
-                f"Identify the language of the sender's latest message. The language detector suggests code '{language}', "
-                "but use the actual message as the source of truth. Understand it fully, translating it internally if needed, "
-                "then reply naturally and fluently in THAT SAME LANGUAGE. Never default to Portuguese or English just because "
+                f"The sender's current conversation language is '{language}'. Reply in that language unless the latest incoming message clearly contains a different language. "
+                "Do not switch languages because of names, emojis, quoted words, copied fragments, or an uncertain language guess. "
+                "If the latest message is short or ambiguous, continue in the established language of this conversation. "
+                "Understand the message fully, translating it internally if needed, then reply naturally and fluently in THAT SAME LANGUAGE. Never default to Portuguese or English just because "
                 "of the account owner's profile. If the sender writes Vietnamese, answer in Vietnamese; if Spanish, answer in "
                 "Spanish; if French, answer in French; if Arabic, answer in Arabic; and likewise for any other language you can "
                 "understand. Do not include a translation unless the sender asks for one. Keep names and meaning accurate."
