@@ -84,6 +84,17 @@ def _is_picture_request(text: str) -> bool:
     return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
 
 
+async def _has_sent_picture(client: Client, user_id: int, limit: int = 60) -> bool:
+    """Check recent Telegram history for a photo previously sent by this account."""
+    try:
+        async for previous in client.get_chat_history(user_id, limit=limit):
+            if previous.outgoing and previous.photo:
+                return True
+    except Exception:
+        log.exception("Could not inspect previous picture messages for user %d", user_id)
+    return False
+
+
 def _is_voice_request(text: str) -> bool:
     """Recognize requests or invitations to exchange voice notes/calls."""
     pattern = (
@@ -280,11 +291,20 @@ def register(app: Client):
         if text is None:
             return
 
+        language = detect_message_language(text)
         picture_request = _is_picture_request(text)
-        if picture_request:
-            await _notify_owner_picture_request(client, user, language=detect_message_language(text))
+        picture_already_sent = await _has_sent_picture(client, user_id) if picture_request else False
+        if picture_request and not picture_already_sent:
+            await _notify_owner_picture_request(client, user, language=language)
 
         voice_request = _is_voice_request(text)
+
+        # Save every incoming message, including messages handled manually, so
+        # later replies can use the real conversation history.
+        await add_message(user_id, "user", text)
+        await supabase_sync.sync_message(
+            user_id, user.first_name or str(user_id), user.username, "user", text
+        )
 
         if contact_settings.get("human_takeover") or not contact_settings.get("ai_enabled", True):
             if contact_settings.get("human_takeover"):
@@ -298,19 +318,26 @@ def register(app: Client):
                 log.info("AI replies disabled for selected contact user=%d; skipping.", user_id)
             return
 
-        language = detect_message_language(text)
         from ai.features import detect_emotion, emotion_instruction
         emotion = detect_emotion(text)
         log.info("Detected language=%s emotion=%s for user %d", language, emotion, user_id)
 
-        await add_message(user_id, "user", text)
-        await supabase_sync.sync_message(
-            user_id, user.first_name or str(user_id), user.username, "user", text
-        )
-
         personality = (contact_settings.get("personality") or "default").lower()
-        use_romantic_voice = is_contact or personality in ("romantic", "warm", "playful")
+        # Default replies should sound like an everyday personal chat, not a
+        # formal business assistant. Professional tone is only explicit opt-in.
+        use_romantic_voice = personality != "professional"
         system_prompt = build_system_prompt(use_romantic_voice)
+        system_prompt += (
+            "\\n\\nNATURAL CHAT STYLE (IMPORTANT):\\n"
+            "Write like a real person casually messaging someone they know. "
+            "Use simple everyday words, natural contractions where appropriate, "
+            "and short varied sentences. Be warm and relaxed when the conversation "
+            "is affectionate. Avoid corporate or customer-service language, formal "
+            "introductions, polished essay-like paragraphs, excessive explanations, "
+            "repeated apologies, generic assistant phrases, and unnecessary questions. "
+            "Do not narrate what you are doing. Usually keep a reply to one or two "
+            "natural sentences unless the person genuinely needs more detail."
+        )
 
         # Always use the live Germany clock (including automatic daylight-saving changes).
         germany_now = datetime.now(ZoneInfo("Europe/Berlin"))
@@ -377,29 +404,51 @@ def register(app: Client):
             log.exception("OpenAI reply generation failed for user %d", user_id)
             return
 
-        # Picture requests get a clear promise for later, never an implication
-        # that the picture is being sent immediately. Reply in the sender's language.
+        # Check actual Telegram history before promising a picture again.
+        # If this account already sent one, point the contact to that message.
         if picture_request:
-            picture_replies = {
-                "en": "I will send it to you soon.",
-                "pt": "Vou enviar para você em breve.",
-                "vi": "Tôi sẽ gửi cho bạn sớm nhé.",
-                "es": "Te la enviaré pronto.",
-                "fr": "Je te l'enverrai bientôt.",
-                "de": "Ich schicke es dir bald.",
-                "it": "Te la manderò presto.",
-                "nl": "Ik stuur het je binnenkort.",
-                "ru": "Я скоро тебе это отправлю.",
-                "tr": "Sana yakında göndereceğim.",
-                "hi": "मैं इसे आपको जल्द ही भेजूँगा।",
-                "ar": "سأرسلها لك قريبًا.",
-                "id": "Saya akan mengirimkannya kepada Anda segera.",
-                "th": "ฉันจะส่งให้คุณเร็ว ๆ นี้",
-                "ja": "すぐに送りますね。",
-                "ko": "곧 보내드릴게요.",
-                "zh-cn": "我很快就发给你。",
-            }
-            reply_text = picture_replies.get(language, "I will send it to you soon.")
+            if picture_already_sent:
+                picture_replies = {
+                    "en": "You can see the picture I sent you above 😊",
+                    "pt": "Você pode ver a foto que te enviei aí em cima 😊",
+                    "vi": "Bạn có thể xem bức ảnh mình đã gửi ở phía trên nhé 😊",
+                    "es": "Puedes ver la foto que te envié más arriba 😊",
+                    "fr": "Tu peux voir la photo que je t’ai envoyée juste au-dessus 😊",
+                    "de": "Du kannst das Foto sehen, das ich dir oben geschickt habe 😊",
+                    "it": "Puoi vedere la foto che ti ho mandato qui sopra 😊",
+                    "nl": "Je kunt de foto zien die ik je hierboven heb gestuurd 😊",
+                    "ru": "Посмотри фото, которое я отправила выше 😊",
+                    "tr": "Sana yukarıda gönderdiğim fotoğrafı görebilirsin 😊",
+                    "hi": "आप ऊपर मेरी भेजी हुई तस्वीर देख सकते हैं 😊",
+                    "ar": "يمكنك رؤية الصورة التي أرسلتها لك أعلاه 😊",
+                    "id": "Kamu bisa melihat foto yang sudah kukirim di atas 😊",
+                    "th": "ดูรูปที่ฉันส่งให้ด้านบนได้เลยนะ 😊",
+                    "ja": "上に送った写真を見てね 😊",
+                    "ko": "위에 내가 보낸 사진을 확인해 봐 😊",
+                    "zh-cn": "你可以看看我刚才在上面发给你的照片哦 😊",
+                }
+                reply_text = picture_replies.get(language, "You can see the picture I sent you above 😊")
+            else:
+                picture_replies = {
+                    "en": "I'll send it when I get a little moment 😊",
+                    "pt": "Vou te enviar assim que tiver um tempinho 😊",
+                    "vi": "Khi nào rảnh một chút mình sẽ gửi cho bạn nhé 😊",
+                    "es": "Te la enviaré en cuanto tenga un momentito 😊",
+                    "fr": "Je te l’enverrai dès que j’aurai un petit moment 😊",
+                    "de": "Ich schicke es dir, sobald ich kurz Zeit habe 😊",
+                    "it": "Te la mando appena ho un momento 😊",
+                    "nl": "Ik stuur hem zodra ik even tijd heb 😊",
+                    "ru": "Я отправлю тебе, как только появится минутка 😊",
+                    "tr": "Biraz fırsat bulur bulmaz sana göndereceğim 😊",
+                    "hi": "थोड़ा समय मिलते ही मैं आपको भेज दूँगी 😊",
+                    "ar": "سأرسلها لك عندما يتوفر لديّ بعض الوقت 😊",
+                    "id": "Nanti kukirim begitu ada sedikit waktu ya 😊",
+                    "th": "เดี๋ยวมีเวลาสักหน่อยแล้วจะส่งให้นะ 😊",
+                    "ja": "少し時間ができたら送るね 😊",
+                    "ko": "잠깐 시간 날 때 보내줄게 😊",
+                    "zh-cn": "我有空的时候就发给你哦 😊",
+                }
+                reply_text = picture_replies.get(language, "I'll send it when I get a little moment 😊")
 
         # A voice request is an invitation to start speaking, not a request
         # for the AI to explain audio limitations. Use a fixed acknowledgement
@@ -424,8 +473,24 @@ def register(app: Client):
             log.info("Removed unwanted repeated pet name from reply for user %d.", user_id)
             reply_text = cleaned_reply
 
-        # Random reply delay: 30 to 60 seconds.
-        await asyncio.sleep(random.randint(30, 60))
+        # Wait a genuine random 30–60 seconds after composing the reply.
+        delay_seconds = random.randint(30, 60)
+        log.info("Waiting %d seconds before replying to user %d (message id=%s).", delay_seconds, user_id, message.id)
+        await asyncio.sleep(delay_seconds)
+
+        # If a newer message arrived during the wait, let its handler answer
+        # using the updated context instead of sending a stale/duplicate reply.
+        try:
+            async for latest_message in client.get_chat_history(user_id, limit=1):
+                if not latest_message.outgoing and latest_message.id > message.id:
+                    log.info(
+                        "Skipping stale reply for user %d: newer incoming message id=%s exists.",
+                        user_id, latest_message.id
+                    )
+                    return
+                break
+        except Exception:
+            log.exception("Could not check latest chat message for user %d; continuing.", user_id)
 
         # Check again so Pause Bot also cancels replies already waiting to send.
         if not await supabase_sync.is_enabled():
@@ -446,12 +511,6 @@ def register(app: Client):
             log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
 
         try:
-            await client.read_chat_history(user_id)
-            log.info("Marked Telegram chat as read immediately before replying to user %d.", user_id)
-        except Exception as exc:
-            log.warning("Could not mark Telegram chat as read for user %d: %s", user_id, exc)
-
-        try:
             await _send_reply(
                 message,
                 reply_text,
@@ -464,6 +523,14 @@ def register(app: Client):
         except Exception:
             log.exception("Telegram failed to send reply for user %d, message id=%s", user_id, message.id)
             return
+
+        # Only mark the conversation read after Telegram confirms the reply
+        # was sent. A failed/abandoned reply must never mark the chat as seen.
+        try:
+            await client.read_chat_history(user_id)
+            log.info("Marked Telegram chat as read after successful reply to user %d.", user_id)
+        except Exception as exc:
+            log.warning("Could not mark Telegram chat as read for user %d: %s", user_id, exc)
 
         await add_message(user_id, "assistant", reply_text)
         await supabase_sync.sync_message(
