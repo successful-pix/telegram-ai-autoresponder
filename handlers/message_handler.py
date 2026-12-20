@@ -14,12 +14,13 @@ import asyncio
 import os
 import logging
 import re
+import random
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from langdetect import detect, DetectorFactory, LangDetectException
 
-from pyrogram import Client, filters
+from pyrogram import Client, filters, raw
 from pyrogram.types import Message
 from pyrogram.enums import ChatAction
 
@@ -253,8 +254,8 @@ def register(app: Client):
         is_voice = bool(message.voice)
         is_contact = getattr(user, "is_contact", False)
 
-        # Record receipt and mark the chat read immediately. This sends Telegram's
-        # native read receipt; it is independent of the later AI reply.
+        # Keep the account offline while processing the incoming message.
+        # Do not mark the conversation as read until the reply is about to be sent.
         log.info(
             "Incoming private %s message id=%s from user=%d (contact=%s).",
             "voice" if is_voice else "text",
@@ -263,10 +264,9 @@ def register(app: Client):
             is_contact,
         )
         try:
-            await client.read_chat_history(user_id)
-            log.info("Marked Telegram chat as read for user %d.", user_id)
+            await client.invoke(raw.functions.account.UpdateStatus(offline=True))
         except Exception as exc:
-            log.warning("Could not mark Telegram chat as read for user %d: %s", user_id, exc)
+            log.warning("Could not set account offline while processing user %d: %s", user_id, exc)
 
         # Fail closed unless the dashboard has explicitly enabled the bot.
         if not await supabase_sync.is_enabled():
@@ -306,14 +306,6 @@ def register(app: Client):
         await supabase_sync.sync_message(
             user_id, user.first_name or str(user_id), user.username, "user", text
         )
-
-        action = ChatAction.RECORD_AUDIO if is_voice else ChatAction.TYPING
-        try:
-            await client.send_chat_action(user_id, action)
-        except Exception as exc:
-            # Presence indicators are cosmetic; failure to show "typing" must
-            # never prevent the actual reply from being generated.
-            log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
 
         personality = (contact_settings.get("personality") or "default").lower()
         use_romantic_voice = is_contact or personality in ("romantic", "warm", "playful")
@@ -407,13 +399,32 @@ def register(app: Client):
             log.info("Removed unwanted repeated pet name from reply for user %d.", user_id)
             reply_text = cleaned_reply
 
-        # Short reply delay: 5 seconds.
-        await asyncio.sleep(5)
+        # Random reply delay: 30 to 60 seconds.
+        await asyncio.sleep(random.randint(30, 60))
 
         # Check again so Pause Bot also cancels replies already waiting to send.
         if not await supabase_sync.is_enabled():
             log.info("Discarding queued reply for user %d because the bot was paused.", user_id)
             return
+
+        # Only now appear online, show the typing/recording indicator, and mark
+        # this conversation as read immediately before sending the reply.
+        try:
+            await client.invoke(raw.functions.account.UpdateStatus(offline=False))
+        except Exception as exc:
+            log.warning("Could not set account online before replying to user %d: %s", user_id, exc)
+
+        action = ChatAction.RECORD_AUDIO if is_voice else ChatAction.TYPING
+        try:
+            await client.send_chat_action(user_id, action)
+        except Exception as exc:
+            log.warning("Could not send chat action to user %d; continuing: %s", user_id, exc)
+
+        try:
+            await client.read_chat_history(user_id)
+            log.info("Marked Telegram chat as read immediately before replying to user %d.", user_id)
+        except Exception as exc:
+            log.warning("Could not mark Telegram chat as read for user %d: %s", user_id, exc)
 
         try:
             await _send_reply(
