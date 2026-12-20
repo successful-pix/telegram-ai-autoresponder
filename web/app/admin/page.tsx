@@ -6,7 +6,8 @@ import { saveSettings, setBotEnabled, saveContactSettings, signOut } from "./act
 
 export const dynamic = "force-dynamic";
 
-export default async function Admin() {
+export default async function Admin({ searchParams }: { searchParams: Promise<{ saved?: string; save_error?: string }> }) {
+  const params = await searchParams;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -45,6 +46,8 @@ export default async function Admin() {
   return (
     <main className="wrap">
       <RealtimeRefresh />
+      {params.saved === "contact" && <div className="notice">Contact settings saved successfully.</div>}
+      {params.save_error && <div className="notice danger">Could not save contact settings: {params.save_error}</div>}
       <nav className="nav">
         <Link className="brand" href="/">TELEGRAM<span>·</span>ASSISTANT</Link>
         <div className="row">
