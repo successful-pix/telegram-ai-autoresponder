@@ -206,6 +206,27 @@ async def sync_message(user_id: int, display_name: str, username: str | None, ro
 # summaries, and dashboard notification events.
 # ---------------------------------------------------------------------------
 
+async def get_recent_messages(user_id: int, limit: int = 20) -> list[dict]:
+    """Load durable conversation history from Supabase, oldest first."""
+    safe_id = urllib.parse.quote(str(user_id), safe="")
+    conversations = await request(
+        "GET",
+        f"conversations?select=id&telegram_user_id=eq.{safe_id}&limit=1",
+    )
+    if not conversations:
+        return []
+    conversation_id = urllib.parse.quote(str(conversations[0]["id"]), safe="")
+    rows = await request(
+        "GET",
+        f"messages?select=id,role,content&conversation_id=eq.{conversation_id}&order=id.desc&limit={int(limit)}",
+    )
+    return [
+        {"role": row.get("role"), "content": row.get("content", "")}
+        for row in reversed(rows or [])
+        if row.get("role") in ("user", "assistant") and isinstance(row.get("content"), str)
+    ]
+
+
 async def get_contact_settings(user_id: int) -> dict:
     rows = await request(
         "GET",
