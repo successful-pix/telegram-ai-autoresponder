@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Activity, Bot, MessagesSquare, SlidersHorizontal, Power, Users, Bell, ShieldCheck } from "lucide-react";
 import RealtimeRefresh from "./realtime-refresh";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -49,7 +50,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
       {params.saved === "contact" && <div className="notice">Contact settings saved successfully.</div>}
       {params.save_error && <div className="notice danger">Could not save contact settings: {params.save_error}</div>}
       <nav className="nav">
-        <Link className="brand" href="/">TELEGRAM<span>·</span>ASSISTANT</Link>
+        <Link className="brand brand-lockup" href="/"><span className="brand-mark"><Bot size={20}/></span> TELEGRAM<span>·</span>ASSISTANT</Link>
         <div className="row">
           <span className="small">{user.email}</span>
           <form action={signOut}><button className="btn secondary">Sign out</button></form>
@@ -67,9 +68,9 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
 
       <div className="dash">
         <aside className="side">
-          <a className="active" href="#overview">Overview</a>
-          <a href="#settings">AI settings</a>
-          <a href="#conversations">Conversations</a>
+          <a className="active" href="#overview"><Activity size={16}/> Overview</a>
+          <a href="#settings"><SlidersHorizontal size={16}/> AI settings</a>
+          <a href="#conversations"><MessagesSquare size={16}/> Conversations</a>
         </aside>
 
         <section>
@@ -98,7 +99,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           <article className="card" style={{ marginTop: 16 }}>
             <div className="row">
               <div>
-                <h3>Automatic reply control</h3>
+                <h3><Power size={18} style={{ verticalAlign: "middle", marginRight: 8, color: "var(--green)" }}/>Automatic reply control</h3>
                 <p className="small">Turn automatic Telegram replies on or off.</p>
               </div>
               <span className="pill">{enabled ? "ON" : "OFF"}</span>
@@ -119,7 +120,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </article>
 
           <article className="card" id="settings" style={{ marginTop: 16 }}>
-            <h3>AI settings</h3>
+            <h3><SlidersHorizontal size={18} style={{ verticalAlign: "middle", marginRight: 8, color: "var(--green)" }}/>AI settings</h3>
             <p className="small">Gemini is the primary reply engine. OpenAI is used automatically if Gemini is unavailable. Dashboard instructions are included in every Gemini and OpenAI reply.</p>
             <div className="field">
               <label>Active AI provider</label>
@@ -150,7 +151,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </article>
 
           <article className="card" id="conversations" style={{ marginTop: 16 }}>
-            <h3>Recent conversations</h3>
+            <h3><Users size={18} style={{ verticalAlign: "middle", marginRight: 8, color: "var(--green)" }}/>Recent conversations</h3>
             <p className="small">Saved Telegram contacts. Choose exactly which contacts receive AI replies or enable human takeover for selected people. Up to 100 recent contacts are shown.</p>
             <div style={{ overflowX: "auto" }}>
               <table className="table">
@@ -172,7 +173,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </article>
 
           <article className="card" style={{ marginTop: 16 }}>
-            <h3>Contact intelligence & human takeover</h3>
+            <h3><ShieldCheck size={18} style={{ verticalAlign: "middle", marginRight: 8, color: "var(--green)" }}/>Contact intelligence & human takeover</h3>
             <p className="small">Choose a personality for each Telegram contact. Turn on human takeover to stop automatic replies to that person until you turn it off.</p>
             {(conversations ?? []).map((contact) => {
               const profile = settingsByUser.get(contact.telegram_user_id);
@@ -214,7 +215,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<{ 
           </article>
 
           <article className="card" style={{ marginTop: 16 }}>
-            <h3>Smart notifications</h3>
+            <h3><Bell size={18} style={{ verticalAlign: "middle", marginRight: 8, color: "var(--green)" }}/>Smart notifications</h3>
             <p className="small">Recent reply and attention events recorded by the worker.</p>
             {(notifications ?? []).map((event) => (
               <div key={event.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--border)" }}>
