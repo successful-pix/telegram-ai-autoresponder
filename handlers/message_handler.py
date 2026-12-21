@@ -34,7 +34,7 @@ from db.manager import (
 )
 
 from ai.prompts import build_system_prompt, wrap_user_message
-from ai.client import generate_reply
+from ai.client import generate_reply, analyze_image
 from ai.transcribe import transcribe_voice
 from ai.tts import synthesize_voice
 
@@ -217,7 +217,7 @@ async def _resolve_text(message: Message, user_id: int) -> str | None:
         return text
 
     if message.photo:
-        return "[The sender shared a photo. The image itself has not been analyzed.]"
+        return "[The sender shared a photo.]"
     if message.video:
         return "[The sender shared a video. The video itself has not been analyzed.]"
     if message.document:
@@ -316,6 +316,30 @@ def register(app: Client):
         text = await _resolve_text(message, user_id)
         if text is None:
             return
+
+        # Analyse the downloaded photo before generating the conversational reply.
+        if message.photo:
+            image_path = None
+            try:
+                image_path = await message.download(file_name=os.path.join(config.DATA_DIR, f"image_{user_id}_{message.id}.jpg"))
+                with open(image_path, "rb") as image_file:
+                    image_bytes = image_file.read()
+                if not image_bytes:
+                    raise RuntimeError("Downloaded image was empty.")
+                image_description = await analyze_image(image_bytes, "image/jpeg")
+                text = "[IMAGE ANALYSIS: Treat this as the actual photo content. Do not ask what picture was sent.]\n" + image_description
+                if message.caption:
+                    text += "\nSender caption: " + message.caption.strip()
+                log.info("Successfully analysed photo for user %d, message %s.", user_id, message.id)
+            except Exception:
+                log.exception("Image analysis failed for user %d, message %s.", user_id, message.id)
+                text = "[A photo was received, but image analysis failed. Do not pretend to know its contents; politely ask the sender to resend it.]"
+            finally:
+                if image_path and os.path.exists(image_path):
+                    try:
+                        os.remove(image_path)
+                    except OSError:
+                        pass
 
         language = await detect_chat_language(user_id, text)
         picture_request = _is_picture_request(text)
