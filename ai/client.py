@@ -5,6 +5,7 @@ configured or its request fails.
 """
 
 import logging
+import base64
 
 from config import (
     GEMINI_API_KEY,
@@ -102,3 +103,32 @@ async def generate_reply(
             errors.append(f"OpenAI: {type(exc).__name__}: {exc}")
 
     raise RuntimeError("All configured AI providers failed. " + " | ".join(errors))
+
+
+async def analyze_image(image_bytes: bytes, mime_type: str = "image/jpeg") -> str:
+    """Describe an image and transcribe visible text using configured vision providers."""
+    prompt = ("Inspect this image carefully. Describe its visible contents and read all legible text exactly in its original language and script. Recognize Vietnamese, Portuguese, and other languages. Identify the language and give a concise English translation of visible text. Do not guess unclear details.")
+    errors = []
+    if _gemini_client is not None:
+        try:
+            part = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
+            response = await _gemini_client.aio.models.generate_content(model=GEMINI_MODEL, contents=[prompt, part], config=types.GenerateContentConfig(max_output_tokens=700, temperature=0.2))
+            result = (response.text or "").strip()
+            if result:
+                return result
+            raise RuntimeError("Gemini returned an empty image description.")
+        except Exception as exc:
+            log.exception("Gemini image analysis failed; trying OpenAI vision.")
+            errors.append(f"Gemini vision: {type(exc).__name__}: {exc}")
+    if _openai_client is not None:
+        try:
+            encoded = base64.b64encode(image_bytes).decode("ascii")
+            response = await _openai_client.chat.completions.create(model=OPENAI_MODEL, messages=[{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{encoded}", "detail": "high"}}]}], max_tokens=700, temperature=0.2)
+            result = (response.choices[0].message.content or "").strip()
+            if result:
+                return result
+            raise RuntimeError("OpenAI returned an empty image description.")
+        except Exception as exc:
+            log.exception("OpenAI image analysis failed.")
+            errors.append(f"OpenAI vision: {type(exc).__name__}: {exc}")
+    raise RuntimeError("All configured vision providers failed. " + " | ".join(errors))
