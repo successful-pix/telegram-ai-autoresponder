@@ -74,23 +74,32 @@ _SIGNOFF_STRANGER = (
 
 def _is_picture_request(text: str) -> bool:
     pattern = (
-        r"\b(send|show|share)\s+me\s+(a\s+)?(your\s+)?(picture|photo|pic|selfie)\b|"
-        r"\b(can\s+i\s+see\s+your\s+(picture|photo|pic))\b|"
+        r"\b(send|show|share)\s+(me\s+)?(a\s+)?(your\s+)?(picture|photo|pic|selfie)\b|"
+        r"\b(can\s+i\s+see\s+(your\s+)?(picture|photo|pic|selfie))\b|"
         r"\b(manda|envia|me\s+manda|me\s+envia)\s+(uma\s+)?(foto|fotografia|selfie)\b|"
         r"\b(envoie|envoyez)\s+(moi\s+)?(une\s+)?(photo|photographie|selfie)\b|"
-        r"\b(env[ií]ame|m[aá]ndame)\s+(una\s+)?(foto|fotograf[ií]a|selfie)\b"
+        r"\b(env[ií]ame|m[aá]ndame)\s+(una\s+)?(foto|fotograf[ií]a|selfie)\b|" +
+        r"\b(your\s+(picture|photo|pic|selfie)|picture\s+of\s+you|photo\s+of\s+you)\b"
     )
     return bool(re.search(pattern, text or "", flags=re.IGNORECASE))
 
 
-async def _has_sent_picture(client: Client, user_id: int, limit: int = 60) -> bool:
-    """Check recent Telegram history for a photo previously sent by this account."""
+async def _has_sent_picture(client: Client, user_id: int, limit: int = 30) -> bool:
+    """Only confirm a picture if this account sent one recently in this exact chat."""
     try:
+        now = datetime.now().astimezone()
         async for previous in client.get_chat_history(user_id, limit=limit):
-            if previous.outgoing and previous.photo:
+            if not (previous.outgoing and previous.photo and previous.date):
+                continue
+            sent_at = previous.date
+            if sent_at.tzinfo is None:
+                sent_at = sent_at.replace(tzinfo=now.tzinfo)
+            age_hours = (now - sent_at.astimezone(now.tzinfo)).total_seconds() / 3600
+            if 0 <= age_hours <= 24:
+                log.info("Verified recent outgoing photo for user %d (message id=%s).", user_id, previous.id)
                 return True
     except Exception:
-        log.exception("Could not inspect previous picture messages for user %d", user_id)
+        log.exception("Could not verify a recent outgoing picture for user %d", user_id)
     return False
 
 
@@ -489,8 +498,8 @@ def register(app: Client):
         if picture_request:
             if picture_already_sent:
                 picture_replies = {
-                    "en": "You can see the picture I sent you above 😊",
-                    "pt": "Você pode ver a foto que te enviei aí em cima 😊",
+                    "en": "I sent you a picture recently. It should be above in our chat.",
+                    "pt": "Te enviei uma foto recentemente. Ela deve estar aqui na nossa conversa.",
                     "vi": "Bạn có thể xem bức ảnh mình đã gửi ở phía trên nhé 😊",
                     "es": "Puedes ver la foto que te envié más arriba 😊",
                     "fr": "Tu peux voir la photo que je t’ai envoyée juste au-dessus 😊",
@@ -507,11 +516,11 @@ def register(app: Client):
                     "ko": "위에 내가 보낸 사진을 확인해 봐 😊",
                     "zh-cn": "你可以看看我刚才在上面发给你的照片哦 😊",
                 }
-                reply_text = picture_replies.get(language, "You can see the picture I sent you above 😊")
+                reply_text = picture_replies.get(language, "I sent you a picture recently. It should be above in our chat.")
             else:
                 picture_replies = {
-                    "en": "I'll send it when I get a little moment 😊",
-                    "pt": "Vou te enviar assim que tiver um tempinho 😊",
+                    "en": "I haven't sent you a picture here yet. I'll let you know when I can send one.",
+                    "pt": "Ainda não te enviei uma foto por aqui. Te aviso quando puder enviar.",
                     "vi": "Khi nào rảnh một chút mình sẽ gửi cho bạn nhé 😊",
                     "es": "Te la enviaré en cuanto tenga un momentito 😊",
                     "fr": "Je te l’enverrai dès que j’aurai un petit moment 😊",
@@ -528,7 +537,7 @@ def register(app: Client):
                     "ko": "잠깐 시간 날 때 보내줄게 😊",
                     "zh-cn": "我有空的时候就发给你哦 😊",
                 }
-                reply_text = picture_replies.get(language, "I'll send it when I get a little moment 😊")
+                reply_text = picture_replies.get(language, "I haven't sent you a picture here yet. I'll let you know when I can send one.")
 
         # A voice request is an invitation to start speaking, not a request
         # for the AI to explain audio limitations. Use a fixed acknowledgement
