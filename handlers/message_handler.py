@@ -135,7 +135,8 @@ async def _notify_owner_picture_request(client: Client, user, language: str) -> 
 def _confident_language(text: str) -> str | None:
     """Return a language only when there is enough text and a strong detector signal."""
     sample = (text or "").strip()
-    if len(sample) < 12 or len(re.findall(r"\\w+", sample)) < 2:
+    # Count real Unicode words; the old double-escaped pattern matched a literal backslash-w.
+    if len(sample) < 12 or len(re.findall(r"\w+", sample, flags=re.UNICODE)) < 2:
         return None
     try:
         candidates = detect_langs(sample)
@@ -154,7 +155,10 @@ async def detect_chat_language(user_id: int, text: str) -> str:
         return detected
 
     try:
-        previous_messages = await get_recent_messages(user_id, limit=30)
+        # Use durable Supabase history first so language context survives worker restarts.
+        previous_messages = await supabase_sync.get_recent_messages(user_id, limit=30)
+        if not previous_messages:
+            previous_messages = await get_recent_messages(user_id, limit=30)
         for item in reversed(previous_messages):
             if item.get("role") != "user":
                 continue
