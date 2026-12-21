@@ -666,3 +666,35 @@ def register(app: Client):
         except Exception as exc:
             log.warning("Could not notify owner: %s", exc)
 
+    @app.on_message(filters.private & filters.me & filters.outgoing & (filters.text | filters.caption))
+    async def capture_owner_message(client: Client, message: Message):
+        """Persist manually sent owner messages for the next incoming turn."""
+        chat_id = message.chat.id
+        owner_text = (message.text or message.caption or "").strip()
+        if not owner_text:
+            return
+        try:
+            recent = await supabase_sync.get_recent_messages(chat_id, limit=3)
+            if not recent:
+                recent = await get_recent_messages(chat_id, limit=3)
+            # Avoid duplicating an automatic reply already saved by its send path.
+            if recent and recent[-1].get("role") == "assistant" and recent[-1].get("content") == owner_text:
+                return
+            await add_message(chat_id, "assistant", owner_text)
+            await supabase_sync.sync_message(
+                chat_id, message.chat.first_name or str(chat_id),
+                getattr(message.chat, "username", None), "assistant", owner_text
+            )
+            log.info("Saved owner outgoing message for chat %s (message id=%s).", chat_id, message.id)
+            count = await supabase_sync.count_synced_messages(chat_id)
+            if count and count % 10 == 0:
+                from ai.features import extract_memories
+                history = await supabase_sync.get_recent_messages(chat_id, limit=30)
+                await extract_memories(chat_id, history)
+            if count and count % 20 == 0:
+                from ai.features import summarize_conversation
+                history = await supabase_sync.get_recent_messages(chat_id, limit=30)
+                await summarize_conversation(chat_id, history, count)
+        except Exception:
+            log.exception("Could not save owner outgoing message for chat %s", chat_id)
+
